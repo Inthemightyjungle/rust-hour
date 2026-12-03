@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700&family=Saira+Stencil+One&display=swap" rel="stylesheet">
 <style>
 :root{
-  /* Layout: a 16:9 game stage with a lobby slab down its left edge; the phone view is a two-thumb pad. One dark industrial world, single theme by choice. */
+  /* Layout: a 21:9 game stage with a lobby slab down its left edge; the phone view is a two-thumb pad. One dark industrial world, single theme by choice. */
   --ink:#0a0f15; --steel:#17212b; --steel-2:#263545; --line:#3a4d61;
   --rust:#d2562a; --amber:#ffb347; --signal:#43e0c8; --danger:#ff4b3a;
   --paper:#ece6d8; --dim:#93a1ad;
@@ -36,10 +36,10 @@ h1{font-family:var(--display);font-weight:400;line-height:.86;margin:0;letter-sp
 
 /* ---------- big screen ---------- */
 #stage{position:absolute;inset:0;display:grid;place-items:center;background:#000}
-#screen{position:relative;width:100%;aspect-ratio:16/9;font-size:16px;overflow:hidden;background:var(--ink)}
+#screen{position:relative;width:100%;aspect-ratio:21/9;font-size:16px;overflow:hidden;background:var(--ink)}
 #gl,#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
 #cv{cursor:crosshair;touch-action:none}
-#lobby{position:absolute;left:0;top:0;bottom:0;width:31%;min-width:min(100%,270px);padding:1.5em 1.5em 1.2em;display:flex;flex-direction:column;gap:.75em;overflow:auto;
+#lobby{position:absolute;left:0;top:0;bottom:0;width:24%;min-width:min(100%,270px);padding:1.5em 1.5em 1.2em;display:flex;flex-direction:column;gap:.75em;overflow:auto;
   background:linear-gradient(90deg,rgba(10,15,21,.96) 82%,rgba(10,15,21,.72));border-right:.3em solid var(--rust)}
 #lobby h1{font-size:4.6em;color:var(--paper)}
 #lobby h1 span{color:var(--rust)}
@@ -93,6 +93,8 @@ select{background:var(--steel);border:1px solid var(--line);border-radius:4px;pa
 .lives i{width:12px;height:13px;border-radius:2px 2px 6px 6px;background:var(--me)}
 .lives i.off{background:none;box-shadow:inset 0 0 0 2px var(--line)}
 .score{font-family:var(--display);font-size:1.35rem;font-variant-numeric:tabular-nums;margin-right:auto}
+.linkTag{font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:.2em .5em;border-radius:3px;border:1px solid var(--line);color:var(--signal)}
+.linkTag.relay{color:var(--amber);border-color:var(--amber)}
 #aim{position:relative;border:2px solid var(--line);border-radius:10px;overflow:hidden;touch-action:none;min-height:0;
   background:
     linear-gradient(rgba(58,77,97,.35) 1px,transparent 1px) 0 0/100% 25%,
@@ -154,8 +156,8 @@ select{background:var(--steel);border:1px solid var(--line);border-radius:4px;pa
 <div id="host" class="view" hidden>
   <div id="stage">
     <div id="screen">
-      <canvas id="gl" width="1600" height="900" aria-hidden="true"></canvas>
-      <canvas id="cv" width="1600" height="900" aria-label="Rust Hour game screen"></canvas>
+      <canvas id="gl" width="2100" height="900" aria-hidden="true"></canvas>
+      <canvas id="cv" width="2100" height="900" aria-label="Rust Hour game screen"></canvas>
       <aside id="lobby">
         <p class="eyebrow">Arcade cover shooter for 1 to 6 phones</p>
         <h1>RUST <span>HOUR</span></h1>
@@ -214,6 +216,7 @@ select{background:var(--steel);border:1px solid var(--line);border-radius:4px;pa
       <span id="pName" class="who"></span>
       <span id="pLives" class="lives" aria-label="Lives"></span>
       <span id="pScore" class="score">0</span>
+      <span id="pLink" class="linkTag" hidden></span>
       <button id="pStart" class="primary" type="button" hidden>Start</button>
       <button id="pCal" type="button" hidden>Recentre</button>
       <button id="pFull" type="button" hidden>Calibrate</button>
@@ -246,7 +249,7 @@ const STANDALONE = true;
 const PAGE_URL = STANDALONE ? location.href.split('#')[0] : 'https://claude.ai/artifact/EJDmyppbZ18ckqMXRMrH3e';
 const ON_WEB = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 
-const VW = 1600, VH = 900, HZ = 470, TAU = Math.PI * 2;
+const VW = 2100, VH = 900, HZ = 470, TAU = Math.PI * 2;      // the game screen is 21:9, drawn in these units
 const DISF = '"Saira Stencil One", Impact, "Arial Black", sans-serif';
 const UIF = '"Saira Condensed", "Arial Narrow", "Roboto Condensed", sans-serif';
 const PCOL = ['#ff7a3d', '#35d0ff', '#b6f23c', '#ff5fb7', '#ffd84a', '#b89cff'];
@@ -451,11 +454,14 @@ function RoomLink() {
   };
 }
 
-// Standalone link: phones connect straight to the big screen over WebRTC data channels (PeerJS does the pairing by
-// room code). Same contract as the room link: each side keeps one state object, the other side reads the latest copy.
+// Standalone link, direct path: phones connect straight to the big screen over WebRTC data channels (PeerJS does the
+// pairing by room code). Same contract as the room link: each side keeps one state object, the other side reads the
+// latest copy. Fast (a few milliseconds on the same Wi-Fi) but it cannot always be opened: mobile data, guest Wi-Fi and
+// strict routers block it. The relay link in the next file covers those phones.
 function PeerLink() {
+  const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
   const hostId = c => 'rusthour-' + c.toLowerCase();
-  let peer = null, role = '', code = '', mine = {}, state = 'idle', epoch = 0, up = null, upPres = null, upSeen = 0, upQ = -1, dirty = false, lastSend = 0, pumpT = 0, redial = 0, seq = 0;
+  let peer = null, role = '', code = '', mine = {}, state = 'idle', epoch = 0, up = null, upPres = null, upSeen = 0, upQ = -1, dirty = false, lastSend = 0, pumpT = 0, redial = 0, seq = 0, tries = 0;
   const conns = new Map();
 
   function kill() {
@@ -469,7 +475,7 @@ function PeerLink() {
     code = c; mine = Object.assign({}, presence, { code: c }); role = presence.r === 'h' ? 'host' : 'gun';
     if (typeof window.Peer !== 'function') { state = 'off'; return; }
     state = 'joining';
-    let p; try { p = role === 'host' ? new window.Peer(hostId(c), { debug: 0 }) : new window.Peer({ debug: 0 }); } catch (e) { state = 'off'; return; }
+    let p; try { p = role === 'host' ? new window.Peer(hostId(c), { debug: 0, config: ICE }) : new window.Peer({ debug: 0, config: ICE }); } catch (e) { state = 'off'; return; }
     peer = p;
     p.on('open', () => { if (my !== epoch) return; state = 'on'; if (role === 'gun') dial(my); });
     p.on('connection', conn => { if (my !== epoch || role !== 'host') { try { conn.close(); } catch (e) { } return; } accept(conn); });
@@ -491,11 +497,11 @@ function PeerLink() {
     let conn = null; try { conn = peer.connect(hostId(code), { serialization: 'json', reliable: false }); } catch (e) { }
     if (!conn) return again(my, 1500);
     up = conn; upQ = -1;
-    conn.on('open', () => { if (my === epoch && up === conn) dirty = true; });
+    conn.on('open', () => { if (my === epoch && up === conn) { dirty = true; tries = 0; } });
     conn.on('data', d => { if (my !== epoch || up !== conn || !d || typeof d !== 'object') return; const q = +d.q || 0; if (q < upQ && upQ - q < 5000) return; upQ = q; upPres = d; upSeen = Date.now(); });
     conn.on('close', () => { if (my === epoch && up === conn) { up = null; upPres = null; again(my, 1000); } });
     conn.on('error', () => { });
-    again(my, 5000, conn);
+    again(my, ++tries < 4 ? 5000 : 20000, conn);      // a phone that cannot open a direct link keeps trying, but gently: the relay is carrying it
   }
   function again(my, ms, only) { clearTimeout(redial); redial = setTimeout(() => { if (my !== epoch) return; if (only && (up !== only || only.open)) return; dial(my); }, ms); }
   function accept(conn) {
@@ -534,10 +540,156 @@ function PeerLink() {
     },
     connected() { return !!(peer && peer.open && !peer.disconnected); },
     get state() { return state; },
+    // everything heard from the other side, with when it was last heard: [{ presence, seen }]
+    remote() {
+      if (role === 'gun') return upPres ? [{ presence: upPres, seen: upSeen }] : [];
+      const out = []; for (const r of conns.values()) if (r.pres) out.push({ presence: r.pres, seen: r.seen }); return out;
+    },
   };
   return api;
 }
-const Link = STANDALONE ? PeerLink() : RoomLink();
+
+// Standalone link, relay path: the same state objects, passed through free public message relays (MQTT brokers, reached
+// over an ordinary secure WebSocket). It adds roughly a fifth of a second, but it works from anywhere a web page loads,
+// so a phone that cannot open the direct link (mobile data, guest Wi-Fi, a strict router) still gets into the game.
+// Three relays are used at once, because any one of them can be slow or down: each gets ten updates a second, a third of
+// a beat apart, and the newest copy to arrive wins. (Measured from Singapore: about 170 ms through each; one of them
+// drops anything beyond roughly 13 messages a second, hence ten.)
+// Nothing private goes through them: callsign, aim point, shot count, scores.
+function RelayLink() {
+  const URLS = ['wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081/', 'wss://broker.hivemq.com:8884/mqtt'], GAP = 100;
+  const enc = new TextEncoder(), dec = new TextDecoder(), sid = Math.random().toString(36).slice(2, 10);
+  let socks = [], role = '', code = '', base = '', mine = {}, epoch = 0, timer = 0, fast = true;
+  const heard = new Map();                                   // topic -> { presence, seen }
+
+  // ----- just enough MQTT 3.1.1: connect, subscribe, publish and receive at QoS 0, keep-alive pings -----
+  const str = s => { const b = enc.encode(s), o = new Uint8Array(b.length + 2); o[0] = b.length >> 8; o[1] = b.length & 255; o.set(b, 2); return o; };
+  function packet(head, parts) {
+    let n = 0; for (const p of parts) n += p.length;
+    const len = []; let v = n; do { let d = v % 128; v = Math.floor(v / 128); if (v > 0) d |= 128; len.push(d); } while (v > 0);
+    const o = new Uint8Array(1 + len.length + n); o[0] = head; o.set(len, 1); let at = 1 + len.length; for (const p of parts) { o.set(p, at); at += p.length; }
+    return o;
+  }
+  function open(s, my) {
+    if (my !== epoch) return;
+    let ws; try { ws = new WebSocket(s.url, 'mqtt'); } catch (e) { s.retry = setTimeout(() => open(s, my), 6000); return; }
+    s.ws = ws; s.ok = false; s.buf = new Uint8Array(0); s.born = Date.now(); ws.binaryType = 'arraybuffer';
+    ws.onopen = () => { if (my !== epoch || s.ws !== ws) return; ws.send(packet(0x10, [str('MQTT'), new Uint8Array([4, 2, 0, 30]), str('rh' + sid + Math.random().toString(36).slice(2, 8))])); };
+    ws.onmessage = ev => {
+      if (my !== epoch || s.ws !== ws || !(ev.data instanceof ArrayBuffer)) return;
+      const add = new Uint8Array(ev.data), nb = new Uint8Array(s.buf.length + add.length); nb.set(s.buf); nb.set(add, s.buf.length); s.buf = nb;
+      for (;;) {                                             // a frame can carry several packets, or part of one
+        const b = s.buf; if (b.length < 2) break;
+        let i = 1, len = 0, mul = 1, done = false;
+        while (i < b.length && i < 5) { const d = b[i++]; len += (d & 127) * mul; mul *= 128; if (!(d & 128)) { done = true; break; } }
+        if (!done) { if (i >= 5) { try { ws.close(); } catch (e) { } } break; }
+        if (b.length < i + len) break;
+        const type = b[0] >> 4, body = b.subarray(i, i + len); s.buf = b.slice(i + len);
+        if (type === 2) {                                    // CONNACK: accepted, so ask for the other side's topic(s)
+          if (body[1] !== 0) { try { ws.close(); } catch (e) { } break; }
+          s.ok = true; s.dirty = true;
+          const subs = role === 'host' ? [base + '/g/+', base + '/h'] : [base + '/h'], parts = [new Uint8Array([0, 1])];
+          for (const t of subs) parts.push(str(t), new Uint8Array([0]));
+          ws.send(packet(0x82, parts));
+        } else if (type === 3 && body.length > 2) {          // PUBLISH
+          const tl = (body[0] << 8) | body[1], qos = (b[0] >> 1) & 3, at = 2 + tl + (qos ? 2 : 0); if (at > body.length) continue;
+          let d = null; try { d = JSON.parse(dec.decode(body.subarray(at))); } catch (e) { }
+          if (!d || typeof d !== 'object' || d.sid === sid) continue;                 // not ours to read, or our own echo
+          const topic = dec.decode(body.subarray(2, 2 + tl)), cur = heard.get(topic), now = Date.now();
+          if (!cur || now - cur.seen > 3000 || (+d.n || 0) >= (+cur.presence.n || 0)) heard.set(topic, { presence: d, seen: now });
+        }
+      }
+    };
+    const lost = () => { if (s.ws !== ws) return; s.ws = null; s.ok = false; if (my === epoch) s.retry = setTimeout(() => open(s, my), 2500); };
+    ws.onclose = lost; ws.onerror = () => { try { ws.close(); } catch (e) { } };
+  }
+  function pump(my) {
+    if (my !== epoch) return; const now = Date.now(); let pk = null;
+    // fast: this path is carrying the game for someone. slow: the direct link has it, so only a heartbeat to stay findable.
+    const gap = fast ? GAP : 1200, beat = fast ? 400 : 1200;
+    for (const s of socks) {
+      if (!s.ok || !s.ws || s.ws.readyState !== 1) continue;
+      if ((s.dirty && now - s.last >= gap) || now - s.last >= beat) {
+        s.dirty = false; s.last = now;
+        if (!pk) pk = packet(0x30, [str(role === 'host' ? base + '/h' : base + '/g/' + mine.pid), enc.encode(JSON.stringify(Object.assign({ sid }, mine)))]);
+        if (s.ws.bufferedAmount < 20000) { try { s.ws.send(pk); } catch (e) { } }
+      }
+      if (now - s.ping > 12000) { s.ping = now; try { s.ws.send(new Uint8Array([0xC0, 0])); } catch (e) { } }
+    }
+    for (const s of socks) if (!s.ok && s.ws && now - s.born > 9000) { try { s.ws.close(); } catch (e) { } }           // stuck connecting: start again
+    if (heard.size > 40) for (const [t, r] of heard) if (now - r.seen > 15000) heard.delete(t);
+  }
+  function kill() {
+    clearInterval(timer);
+    for (const s of socks) { clearTimeout(s.retry); const w = s.ws; s.ws = null; s.ok = false; if (w) { try { w.send(new Uint8Array([0xE0, 0])); } catch (e) { } try { w.close(); } catch (e) { } } }
+    socks = []; heard.clear();
+  }
+  return {
+    enter(c, presence) {
+      const my = ++epoch; kill();
+      code = c; base = 'rusthour/1/' + c; mine = Object.assign({}, presence, { code: c }); role = presence.r === 'h' ? 'host' : 'gun'; fast = true;
+      if (typeof WebSocket !== 'function') return;
+      const now = Date.now(); socks = URLS.map((url, i) => ({ url, ws: null, ok: false, buf: null, born: 0, ping: 0, retry: 0, dirty: true, last: now - GAP + Math.round(i * GAP / URLS.length) }));      // staggered, so the three streams interleave
+      for (const s of socks) open(s, my);
+      timer = setInterval(() => pump(my), 16);
+    },
+    leave() { epoch++; kill(); code = ''; mine = {}; },
+    set(patch) { Object.assign(mine, patch); for (const s of socks) s.dirty = true; },
+    setFast(on) { if (on && !fast) for (const s of socks) s.dirty = true; fast = !!on; },
+    connected() { return socks.some(s => s.ok); },
+    get state() { return typeof WebSocket !== 'function' ? 'off' : socks.some(s => s.ok) ? 'on' : 'joining'; },
+    remote() { const out = []; for (const r of heard.values()) out.push(r); return out; },
+  };
+}
+
+// Both paths at once. Every state object carries a counter, so whichever path delivers the newest copy is the one used:
+// the direct link whenever it is open, the relay when it is not, switching back and forth without the game noticing.
+function ComboLink() {
+  const p2p = PeerLink(), relay = RelayLink();
+  let role = '', code = '', mine = {}, n = 0, timer = 0, route = new Map();
+  function merged() {
+    const now = Date.now(), best = new Map();
+    const take = (r, direct) => {
+      const p = r.presence; if (!p || p.code !== code || now - r.seen > (direct ? 1500 : 2500)) return;
+      const key = p.r === 'h' ? 'h' + p.hs : p.r === 'g' ? 'g' + p.pid : ''; if (!key) return;
+      const cur = best.get(key);                               // direct copies are offered last, so a tie goes to the direct link
+      if (!cur || (+p.n || 0) >= (+cur.presence.n || 0)) best.set(key, { peer: key, isMe: false, sameTab: false, presence: p, direct });
+    };
+    for (const r of relay.remote()) take(r, false);
+    for (const r of p2p.remote()) take(r, true);
+    return best;
+  }
+  // how hard the relay has to work: flat out while it is carrying the game for somebody, a slow heartbeat otherwise
+  function tune() {
+    const now = Date.now(), direct = new Set();
+    for (const r of p2p.remote()) if (r.presence && now - r.seen < 1500) direct.add(r.presence.r === 'h' ? 'h' : 'g' + r.presence.pid);
+    if (role === 'gun') relay.setFast(!direct.has('h'));
+    else { let need = false; for (const r of relay.remote()) { const p = r.presence; if (p && p.r === 'g' && p.code === code && now - r.seen < 2500 && !direct.has('g' + p.pid)) need = true; } relay.setFast(need); }
+  }
+  const api = {
+    onCodeTaken: null,
+    enter(c, presence) {
+      code = c; role = presence.r === 'h' ? 'host' : 'gun'; n = Date.now(); mine = Object.assign({}, presence, { n });
+      p2p.onCodeTaken = () => { if (api.onCodeTaken) api.onCodeTaken(); };
+      p2p.enter(c, mine); relay.enter(c, mine);
+      clearInterval(timer); timer = setInterval(tune, 250);
+    },
+    leave() { clearInterval(timer); relay.leave(); code = ''; return p2p.leave(); },
+    set(patch) { const p = Object.assign({}, patch, { n: ++n }); Object.assign(mine, p); p2p.set(p); relay.set(p); },
+    peers() {
+      const out = [{ peer: 'me', isMe: true, sameTab: true, presence: mine }]; route = new Map();
+      for (const [k, v] of merged()) { out.push(v); route.set(k, v.direct ? 'direct' : 'relay'); }
+      return out;
+    },
+    // which path the latest word from a gun (by player id) or from the big screen (no argument) came by: 'direct', 'relay' or ''
+    via(pid) { if (pid) return route.get('g' + pid) || ''; for (const [k, v] of route) if (k[0] === 'h') return v; return ''; },
+    connected() { return p2p.connected() || relay.connected(); },
+    get state() { const a = p2p.state, b = relay.state; return a === 'on' || b === 'on' ? 'on' : a === 'off' && b === 'off' ? 'off' : 'joining'; },
+    get paths() { return { direct: p2p.state, relay: relay.state }; },
+  };
+  return api;
+}
+const Link = STANDALONE ? ComboLink() : RoomLink();
 
 // ---------- drawing helpers ----------
 function rr(c, x, y, w, h, r) {
@@ -777,7 +929,7 @@ const THEMES = {
 
 // ---------- a small 3D engine on raw WebGL: one shader, vertex-coloured meshes, one texture atlas, fog ----------
 // World axes: X right, Y up, Z away from the camera. Units are the same "art pixels" the cover props are painted in.
-const F3 = 1386;                                    // focal length in screen pixels: a 60 degree field of view across 1600
+const F3 = 1386;                                    // focal length in screen pixels: about 36 degrees top to bottom, 74 across the 21:9 screen
 const V3 = {
   sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
   mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
@@ -1292,7 +1444,7 @@ const STAGE_DEFS = [
   ] },
   { name: 'ROOFTOP', theme: 'roof', blurb: 'Two areas, then the Foreman.', areas: [
     { drone: 1,
-      props: [['hut', 110, .68], ['tank', 560, .66], ['acunit', 900, .7], ['skylight', 1180, .76], ['vent', 400, .88], ['acunit', 700, .96], ['acunit', 1210, 1.02]],
+      props: [['hut', 200, .68], ['tank', 560, .66], ['acunit', 900, .7], ['skylight', 1180, .76], ['vent', 400, .88], ['acunit', 700, .96], ['acunit', 1210, 1.02]],
       spots: [[0, 'in', .5], [0, 'top', .5], [1, 'l'], [1, 'r'], [2, 'top'], [3, 'top', .3], [3, 'top', .72], [4, 'top'], [5, 'top'], [6, 'top']],
       waves: [[[7, 'g', 0], [8, 'g', .4], [4, 'g', .8]], [[0, 'g', 0], [1, 's', .4], [5, 'e', .8], [9, 'g', 1.2, 2]], [[2, 'h', 0], [3, 's', .5], [6, 'g', .9], [8, 'g', 1.3], [7, 'g', 1.7, 3]]] },
     { drone: 2,
@@ -1306,13 +1458,16 @@ const STAGE_DEFS = [
 ];
 
 const PROP_D = { container: 250, stack: 250, crate: 120, barrels: 64, barrier: 46, pillar: 78, machine: 210, console: 110, booth: 240, acunit: 150, tank: 200, hut: 270, skylight: 220, vent: 110 };
+const SPREAD = 1.18;
 function compileStage(def, idx) {
   const st = { idx, name: def.name, theme: def.theme, blurb: def.blurb, areas: [], props: [] };
   def.areas.forEach((a, ai) => {
     const cx = ai * AREA_SP;
     const local = a.props.map(([t, x, s, col, col2], pi) => {
       const T = PROPS[t], uw = T.w, uh = T.tall ? 480 : T.h;
-      const p = { t, x0: cx + (x - VW / 2) / s, z: F3 / s, d: PROP_D[t], uw, uh, col, col2, seed: idx * 100 + ai * 10 + pi };
+      // Layouts are written for a 1600-wide view (x = a prop's left edge there, at scale s). On the 21:9 screen each prop keeps
+      // its size and depth, and the row is spread a little wider about the middle so the fight uses the extra width.
+      const p = { t, x0: cx + (x + uw * s / 2 - 800) * SPREAD / s - uw / 2, z: F3 / s, d: PROP_D[t], uw, uh, col, col2, seed: idx * 100 + ai * 10 + pi };
       p.open = T.open ? T.open(uw, uh) : null;
       st.props.push(p); return p;
     });
@@ -1459,7 +1614,7 @@ function wreck(x, y, z, s, K, n) {
 }
 function pop(text, x, y, col, size) { G.pops.push({ text, x, y, col, size: size || 24, t: 0 }); }
 function panelRect(i, n) {
-  const L = G.phase === 'lobby' ? 520 : 20, R = VW - 20, gap = 12, w = Math.min(250, (R - L - gap * (n - 1)) / n), tot = n * w + gap * (n - 1);
+  const L = G.phase === 'lobby' ? VW * .24 + 22 : 20, R = VW - 20, gap = 12, w = Math.min(250, (R - L - gap * (n - 1)) / n), tot = n * w + gap * (n - 1);
   return { x: L + (R - L - tot) / 2 + i * (w + gap), y: VH - 80, w, h: 66 };
 }
 function panelCenter(pl) { const r = panelRect(pl.pi, G.players.length); return [r.x + r.w / 2, r.y + 8]; }
@@ -1615,7 +1770,7 @@ function freeSpot(minSX) {
 }
 function spawnDrone() {
   const A = G.st.areas[G.area], ltr = Math.random() < .5, y = rnd(560, 720);
-  G.enemies.push({ drone: true, kind: 'd', K: { pts: 150, hp: 1 }, hp: 1, t: 0, dur: 6.5, z: 1900, x0: A.cx + (ltr ? -1500 : 1500), x1: A.cx + (ltr ? 1500 : -1500), y0: y, y1: y + rnd(-70, 70), state: 'fly', flash: 0, fireFx: 0, blocking: false });
+  G.enemies.push({ drone: true, kind: 'd', K: { pts: 150, hp: 1 }, hp: 1, t: 0, dur: 7.8, z: 1900, x0: A.cx + (ltr ? -1850 : 1850), x1: A.cx + (ltr ? 1850 : -1850), y0: y, y1: y + rnd(-70, 70), state: 'fly', flash: 0, fireFx: 0, blocking: false });
 }
 function updateEnemies(dt) {
   const live = G.phase === 'play' || G.phase === 'lobby', n = active().length;
@@ -1677,7 +1832,7 @@ function update(dt) {
   G.time += dt; G.phaseT += dt;
   const sorted = G.players.slice().sort((a, b) => a.slot - b.slot); sorted.forEach((p, i) => p.pi = i);
   for (const pl of G.players) {
-    const k = 1 - Math.exp(-dt / (pl.src === 'gun' ? (STANDALONE ? .022 : .045) : .004));
+    const k = 1 - Math.exp(-dt / (pl.src === 'gun' ? (pl.relay ? .07 : STANDALONE ? .022 : .045) : .004));      // relayed aim arrives in bigger steps: glide between them
     pl.x += (pl.tx - pl.x) * k; pl.y += (pl.ty - pl.y) * k;
     pl.kick = Math.max(0, pl.kick - dt * 7); pl.inv = Math.max(0, pl.inv - dt); pl.warn = Math.max(0, pl.warn - dt); pl.hurtT = Math.max(0, pl.hurtT - dt);
     const up = pl.cover && !pl.gone && pl.downT <= 0;
@@ -1689,7 +1844,7 @@ function update(dt) {
   if (G.phase === 'lobby') {
     if (!G.reduce) { G.cam.yaw = Math.sin(G.time * .22) * .025; G.cam.z = Math.sin(G.time * .17) * 40; }
     G.dummyT -= dt;
-    if (G.dummyT <= 0 && G.enemies.length < 3) { const i = freeSpot(640); if (i >= 0) spawn(i, 't'); G.dummyT = 1.3; }
+    if (G.dummyT <= 0 && G.enemies.length < 3) { const i = freeSpot(VW * .24 + 130); if (i >= 0) spawn(i, 't'); G.dummyT = 1.3; }
     G.pickT -= dt; if (G.pickT <= 0 && !G.picks.length) { G.pickT = 9; const y = rnd(300, 380); G.picks.push({ x: G.cam.x + rnd(-60, 760), y, z: 1750, ty: y, vy: 0, w: (G.dropN++ & 1) + 1, t: 0, life: 14 }); }   // weapons to try out
   } else if (G.phase === 'intro') { G.cam.z = G.reduce ? 0 : lerp(-460, -150, ease(clamp(G.phaseT / 2.8, 0, 1))); if (G.phaseT > 2.8) beginArea(); }
   else if (G.phase === 'play') {
@@ -1897,7 +2052,7 @@ function drawHUD(c) {
   if (G.results && (G.phase === 'clear' || G.phase === 'over' || G.phase === 'win')) drawResults(c);
   if (G.paused) { c.fillStyle = 'rgba(5,8,12,.6)'; c.fillRect(0, 0, VW, VH); txt(c, 'PAUSED', VW / 2, VH / 2, '400 110px ' + DISF, C.paper, 'center', 'middle'); txt(c, 'Press P to carry on', VW / 2, VH / 2 + 80, '500 26px ' + UIF, C.dim, 'center'); }
 }
-// c = the 2D layer (already scaled to 1600 x 900); w, h = pixel size of the WebGL canvas underneath
+// c = the 2D layer (already scaled to VW x VH); w, h = pixel size of the WebGL canvas underneath
 function render(c, w, h) {
   c.clearRect(0, 0, VW, VH);
   if (G.world && G.world.gl) draw3D(w, h);
@@ -1954,10 +2109,10 @@ const Host = (() => {
 
   function resize() {
     const st = $('stage'), W = st.clientWidth, H = st.clientHeight; if (!W || !H) return;
-    const w = Math.min(W, H * 16 / 9), h = w * 9 / 16, scr = $('screen');
-    scr.style.width = w + 'px'; scr.style.height = h + 'px'; scr.style.fontSize = clamp(w / 92, 8.5, 22) + 'px';
+    const w = Math.min(W, H * VW / VH), h = w * VH / VW, scr = $('screen');
+    scr.style.width = w + 'px'; scr.style.height = h + 'px'; scr.style.fontSize = clamp(h / 51.75, 8.5, 22) + 'px';
     const bw = Math.min(2560, Math.round(w * Math.min(window.devicePixelRatio || 1, 2)));
-    cv.width = glc.width = bw; cv.height = glc.height = Math.round(bw * 9 / 16); scale = bw / VW;
+    cv.width = glc.width = bw; cv.height = glc.height = Math.round(bw * VH / VW); scale = bw / VW;
   }
   function setCode(code) {
     G.code = code; try { sessionStorage.setItem('rh.code', code); } catch (e) { }
@@ -1990,7 +2145,7 @@ const Host = (() => {
       if (pr.r !== 'g' || typeof pr.pid !== 'string' || !/^[a-z0-9-]{4,24}$/.test(pr.pid)) continue;
       let pl = G.players.find(q => q.pid === pr.pid);
       if (!pl) { pl = addPlayer(pr.pid, 'gun'); if (!pl) continue; pl.lastF = pr.f | 0; pl.lastGo = pr.go | 0; pl.x = pl.tx = clamp(+pr.x || .5, 0, 1); pl.y = pl.ty = clamp(+pr.y || .5, 0, 1); }
-      pl.seen = now; pl.gone = false; pl.name = cleanName(pr.nm) || 'P' + (pl.slot + 1);
+      pl.seen = now; pl.gone = false; pl.name = cleanName(pr.nm) || 'P' + (pl.slot + 1); pl.relay = !!Link.via && Link.via(pl.pid) === 'relay';
       pl.cal = clamp(pr.nc | 0, 0, 3);                // lining up its aim on the calibration targets: no crosshair, no shots, and the bots leave it alone
       pl.tx = clamp(+pr.x || 0, 0, 1); pl.ty = clamp(+pr.y || 0, 0, 1); pl.cover = !!pr.cv && !pl.cal; pl.ammo = clamp(pr.am | 0, 0, 9);
       // The phone says which weapon it is holding; it only counts if this screen handed it out and it has rounds left.
@@ -2026,17 +2181,17 @@ const Host = (() => {
     $('lobby').hidden = !lobby; $('btnLobby').hidden = lobby; $('btnCover').hidden = !mouse;
     if (!lobby) return;
     const ls = Link.state, guns = G.players.filter(p => p.src === 'gun' && !p.gone).length;
-    const key = G.players.map(p => p.slot + p.name + p.gone).join('|') + ls + Link.connected() + Sfx.running + !!mouse;
+    const key = G.players.map(p => p.slot + p.name + p.gone + !!p.relay).join('|') + ls + Link.connected() + Sfx.running + !!mouse;
     if (key === domKey) return; domKey = key;
     const ro = $('roster'); ro.textContent = '';
     for (const pl of G.players.slice().sort((a, b) => a.slot - b.slot)) {
       const s = document.createElement('span'); s.className = 'chip' + (pl.gone ? ' away' : ''); s.style.setProperty('--c', PCOL[pl.slot]);
-      s.textContent = (pl.slot + 1) + ' ' + pl.name + (pl.src === 'mouse' ? ' (mouse)' : ''); ro.appendChild(s);
+      s.textContent = (pl.slot + 1) + ' ' + pl.name + (pl.src === 'mouse' ? ' (mouse)' : pl.relay ? ' (relay)' : ''); ro.appendChild(s);
     }
     if (!G.players.length) { const s = document.createElement('span'); s.className = 'note'; s.textContent = 'No guns yet.'; ro.appendChild(s); }
     let note = ls === 'off' ? (STANDALONE ? 'Phones cannot link: the pairing library did not load. Check this computer is online and reload. Meanwhile the mouse works: click to fire; move the cursor off the game, or hold Space, to raise your shield and reload.'
         : 'Phones cannot link from this view. Open the page signed in to Claude; meanwhile the mouse works: click to fire; move the cursor off the game, or hold Space, to raise your shield and reload.')
-      : ls === 'on' && Link.connected() ? (guns ? guns + (guns > 1 ? ' guns' : ' gun') + ' linked. Any phone can press START.' : 'Waiting for phones. Up to 6 can join, even mid-game.')
+      : ls === 'on' && Link.connected() ? (guns ? guns + (guns > 1 ? ' guns' : ' gun') + ' linked' + (guns < 6 ? ', room for ' + (6 - guns) + ' more' : ': full house') + '. Any phone can press START.' + (G.players.some(p => p.relay && !p.gone) ? ' Phones marked relay could not open a direct link to this screen (usually they are not on its Wi-Fi). They still play, with the crosshair a touch behind the hand.' : '') : 'Waiting for phones. Up to 6 can join, on any network, even mid-game.')
       : 'Opening the room for phones…';
     if (STANDALONE && !ON_WEB) note = 'Phones can only open this page, and use their motion sensors, from an https address. Put this file on a web host, then open it from there. ' + note;
     if (mouse && ls !== 'off') note += ' Mouse player: click to fire; move the cursor off the game, or hold Space, to raise your shield and reload.';
@@ -2186,9 +2341,9 @@ const Motion = (() => {
     else if (step === 2) {
       // The barrel is a line that swung right (heading up) and down (elevation down) between the two shots, without pointing
       // anywhere near straight up or down. If more than one qualifies (a twist of the wrist between the shots can do that),
-      // take the one whose swing is closest to the proportions of a 16:9 screen, leaning towards the edge that faces away
+      // take the one whose swing is closest to the proportions of the game screen, leaning towards the edge that faces away
       // from the player going by which way up the page is being shown.
-      const WANT = (CAL_TGT[2][0] - CAL_TGT[1][0]) * 16 / ((CAL_TGT[2][1] - CAL_TGT[1][1]) * 9), far = farEdge(), lean = [.7, .7, .7, .7, .5]; lean[far] = 0; lean[3 - far] = 0;
+      const WANT = (CAL_TGT[2][0] - CAL_TGT[1][0]) * VW / ((CAL_TGT[2][1] - CAL_TGT[1][1]) * VH), far = farEdge(), lean = [.7, .7, .7, .7, .5]; lean[far] = 0; lean[3 - far] = 0;
       let best = -1, cost = 1e9;
       for (let c = 0; c < AXES; c++) {
         const dh = wrap(P[c][0] - A[c][0]), dp = A[c][1] - P[c][1], el = Math.max(Math.abs(A[c][1]), Math.abs(P[c][1]));
@@ -2346,6 +2501,7 @@ const Pad = (() => {
     for (const p of peers) if (p.presence.r === 'h' && (!host || p.presence.hs < host.presence.hs)) host = p;
     const hp = host ? host.presence : null, row = hp && hp.ps && Array.isArray(hp.ps[S.pid]) ? hp.ps[S.pid] : null;
     phase = hp ? String(hp.ph) : ''; me = row;
+    const via = hp && Link.via ? Link.via() : '', lt = $('pLink'); lt.hidden = !via; if (via) { lt.textContent = via === 'relay' ? 'Relay link' : 'Direct link'; lt.className = 'linkTag ' + via; }
     let msg = '';
     if (ls === 'off') msg = STANDALONE ? 'Cannot reach the pairing service. Check this phone is online, then reload the page.' : 'This view cannot reach the game room. Open the page signed in to Claude, with access from whoever owns it.';
     else if (ls !== 'on' || !Link.connected()) msg = 'Linking…';
@@ -2374,7 +2530,7 @@ const Pad = (() => {
         : toast && Date.now() < toastT ? toast
         : warn && !S.cv ? 'INCOMING! ' + dodge + '.'
         : S.cv && phase !== 'lobby' ? 'SHIELD UP. Reloaded.'
-        : phase === 'lobby' ? (note ? note + ' ' : '') + 'Warm up on the targets. ' + dodge + ' to raise your shield and reload. Press START when everyone is in.'
+        : phase === 'lobby' ? (note ? note + ' ' : '') + 'Warm up on the targets. ' + dodge + ' to raise your shield and reload. Press START when everyone is in.' + (via === 'relay' ? ' (Relay link: the crosshair runs a touch behind your hand. The same Wi-Fi as the big screen is quicker.)' : '')
         : phase === 'clear' ? 'Stage clear. Press START for the next one.'
         : phase === 'over' ? 'Time up. Press START to retry the stage.'
         : phase === 'win' ? 'Yard secured. Press START for the lobby.'
@@ -2433,7 +2589,9 @@ const Pad = (() => {
   }
   function join(code, name, ask) {
     keep('rh.name', name); keep('rh.room', code);
-    let pid = keep('rh.pid'); if (!pid) { pid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); keep('rh.pid', pid); }
+    // This gun's id. Kept per tab (so a reload rejoins as the same player), not per browser: two tabs must be two players.
+    let pid = ''; try { pid = sessionStorage.getItem('rh.pid') || ''; } catch (e) { }
+    if (!/^[a-z0-9-]{4,24}$/.test(pid)) { pid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); try { sessionStorage.setItem('rh.pid', pid); } catch (e) { } }
     Object.assign(S, { pid, nm: name, x: .5, y: .5, fx: .5, fy: .5, cv: 0, am: 9, w: 0, wa: 0, nc: 0, code });
     trig = false; toast = ''; raw = { x: .5, y: .5 };
     seen = null; me = null; lastMsg = ''; joinedAt = Date.now(); held = false; raised = false; motion = ''; offered = false; note = ''; cal = 0;
