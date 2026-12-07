@@ -10,6 +10,7 @@ function drawHuman(look, P, arm, swing, o) {
   return M;
 }
 function curLight() {
+  if (G.lightOv) return G.lightOv;
   const W = G.world; let A = G.st && G.st.areas[G.area];
   if (G.phase === 'move' && G.moveCut && G.phaseT / 2.8 >= .5) A = G.st.areas[G.area + 1];
   return A && A.light ? LIGHT[A.light] : W.L;
@@ -25,6 +26,7 @@ function draw3D(w, h) {
     GL.pass('flat'); GL.setVP(IDENT);
     const top = VH / 2 + F3 * Math.tan(pitch) - HZ;
     for (const b of g.back) {
+      if (b.pf && G.noFar) continue;
       const scroll = b.pf ? clamp(450 + G.cam.x / 2700 * 1750 * b.pf + G.cam.yaw * F3, 0, b.w - VW) : 0;
       GL.draw(Models.quad, b.tex, { m: new Float32Array([b.w / (VW / 2), 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, -scroll / (VW / 2) - 1, 1 - (top + VH) / (VH / 2), 0, 1]) });
     }
@@ -32,8 +34,14 @@ function draw3D(w, h) {
   }
   GL.pass('opaque');
   const maxD = Math.min(3.6 / fog, 30000); G.drawn = 0;
-  for (const m of visibleChunks(g.op, maxD)) { GL.draw(m, A, { fog }); G.drawn += m.n; }
-  for (const m of visibleChunks(g.fl, maxD)) { GL.draw(m, A, { fog, cut: .5 }); G.drawn += m.n; }
+  const offs = W.loop ? Modes.loops(maxD) : [0], bend = W.loop ? Modes.bend() : null;      // the getaway road repeats and curves
+  if (bend) GL.bend(bend[0], bend[1]);
+  for (const oz of offs) {
+    const mm = oz ? M4.trs(0, 0, oz, 1, 0, 0, 0) : null;
+    for (const m of visibleChunks(g.op, maxD, oz)) { GL.draw(m, A, { fog, m: mm }); G.drawn += m.n; }
+    for (const m of visibleChunks(g.fl, maxD, oz)) { GL.draw(m, A, { fog, cut: .5, m: mm }); G.drawn += m.n; }
+  }
+  if (bend) GL.bend(0, 0);
   // people, animals and machines
   for (const e of G.enemies) {
     const tint = e.flash > 0 ? [1, 1, 1, e.flash * .8] : null;
@@ -46,7 +54,7 @@ function draw3D(w, h) {
     if (e.state === 'down') { const k = clamp(e.t / .55, 0, 1); P.rx = k * 1.35; P.y -= k * 30; }
     if (e.state === 'doze') P.tilt = Math.sin(t * 1.3 + e.ph) * .03;
     const aim = e.state === 'lock' ? .08 : e.state === 'up' ? -.45 : -1.0; e.arm += (aim - e.arm) * .2;
-    drawHuman(look, Object.assign(P, { y: P.y + (e.state === 'doze' ? 0 : Math.sin((t + e.ph) * 2.2) * 1.2) }), e.K.civ ? 0 : e.arm, 0, { fog, tint });
+    drawHuman(look, Object.assign(P, { y: P.y + (e.state === 'doze' || P.run ? 0 : Math.sin((t + e.ph) * 2.2) * 1.2) }), e.K.civ ? 0 : e.arm, P.run ? Math.sin((t + e.ph) * 14) * .6 : 0, { fog, tint });
   }
   for (const f of G.friends) {
     const tint = f.flinch > 0 ? [1, .4, .3, f.flinch * .5] : null;
@@ -60,7 +68,7 @@ function draw3D(w, h) {
       for (const [lx, lz, s] of [[60, 22, 1], [60, -22, -1], [-60, 22, -1], [-60, -22, 1]]) GL.draw(Models.bleg, A, { m: M4.mul(M, M4.trs(lx, 82, lz, 1, sw * .5 * s, 0, 0)), fog });
       continue;
     }
-    const look = f.type === 'patrol' ? 'n' : f.type;
+    const look = f.look || (f.type === 'patrol' ? 'n' : f.type);
     drawHuman(look, { x: f.x, y: Math.abs(Math.sin(f.t * (f.run ? 14 : 7))) * 2, z: f.z, sc: 1, yaw: dir > 0 ? -Math.PI / 2 : Math.PI / 2 }, f.type === 'patrol' ? -.9 : 0, sw, { fog });
   }
   if (G.lead) {
@@ -75,25 +83,31 @@ function draw3D(w, h) {
     if (b.state === 'run') P.yaw = (b.run.x1 > b.run.x0 ? -1 : 1) * 1.1;
     drawHuman(b.look, P, b.arm, b.state === 'run' ? Math.sin(G.time * 15) * .6 : 0, { fog, tint, noLegs: b.state !== 'run' && b.vis < .99 });
   }
-  if (G.bus) GL.draw(Models.bus, A, { m: M4.trs(G.bus.x, 0, G.bus.z, 1, 0, 0, 0), fog });
+  if (G.bus) GL.draw(Models.bus, A, { m: M4.trs(G.bus.x, G.bus.y || 0, G.bus.z, 1, 0, 0, G.bus.yaw || 0), fog });
+  Modes.draw3D(fog, t);
   for (const k of G.picks) { if (k.life - k.t < 2.5 && Math.sin(k.t * 16) > 0) continue; GL.draw(Models.crate, A, { m: M4.trs(k.x, k.y + (k.vy ? 0 : Math.sin(k.t * 3) * 9), k.z, 1.1, 0, 0, t * 1.6), fog, mul: PICKC[k.w] }); }
   for (const n of G.nades) GL.draw(n.kind === 'molotov' ? Models.molotov : Models.nade, A, { m: M4.trs(n.x, n.y, n.z, 1.6, n.spin, n.spin * .7, 0), fog });
   for (const d of G.debris) GL.draw(Models.cube, A, { m: M4.trs(d.x, d.y, d.z, d.size, d.rot, d.rot * .7, 0), fog, mul: d.col });
   GL.pass('glass');
   for (const e of G.enemies) if (e.drone) { const q = dronePos(e); GL.draw(Models.rotor, A, { m: M4.trs(q[0], q[1], q[2], 1.6, Math.sin(e.t * 3) * .1, .1, t * 30), alpha: .5 }); }
-  GL.pass('decal'); GL.draw(g.dc, A, { fog });
-  GL.pass('glow'); GL.draw(g.gw, A, {});
+  Modes.drawGlass(t);
+  GL.pass('decal'); if (bend) GL.bend(bend[0], bend[1]); for (const oz of offs) GL.draw(g.dc, A, { fog, m: oz ? M4.trs(0, 0, oz, 1, 0, 0, 0) : null });
+  GL.pass('glow'); for (const oz of offs) GL.draw(g.gw, A, { m: oz ? M4.trs(0, 0, oz, 1, 0, 0, 0) : null }); if (bend) GL.bend(0, 0);
+  Modes.drawGlow(t);
   for (const e of G.enemies) if (e.cam && e.on && Math.sin(t * 6 + e.n) > 0) GL.draw(Models.led, A, { m: M4.trs(e.x, e.y, e.z, 1.3, 0, -.25, Math.sin(e.t * .6) * .6), mul: [1, .2, .1] });
   for (const n of G.nades) if (n.kind === 'molotov') GL.draw(Models.flame, A, { m: M4.trs(n.x, n.y + 30, n.z, 26 + Math.sin(t * 30) * 5, 0, 0, 0), mul: [1, .8, .6] });
   for (const f of G.fires) for (let i = 0; i < 5; i++) { const s = (1 - f.t / 3.5) * (70 + 40 * Math.sin(t * 13 + i * 2)); if (s > 0) GL.draw(Models.flame, A, { m: M4.trs(f.x - 120 + i * 60, 0, f.z + (i % 2) * 30, s, 0, 0, 0), mul: [1, .75, .5] }); }
   GL.pass('opaque');
+  Modes.drawLens();
   // raised shields: held right in front of the lens, so the depth buffer starts again and nothing in the scene cuts into them
   const held = G.players.filter(p => p.shield > .01);
   if (held.length) {
     GL.clearDepth();
     const r = Cam.r, u = Cam.u, f = Cam.f, cp = Cam.p, C2W = new Float32Array([r[0], r[1], r[2], 0, u[0], u[1], u[2], 0, f[0], f[1], f[2], 0, cp[0], cp[1], cp[2], 1]);
+    const bush = G.sn && !G.sn.alarm;      // sneaking: the shield is a grass bush
     for (const pl of held) {
       const M = M4.mul(C2W, shieldPose(pl).m), k = pl.shKick;
+      if (bush) { GL.pass('opaque'); GL.draw(Models.bush, A, { m: M, cut: .5 }); continue; }
       GL.pass('opaque'); GL.draw(Models.shFrame, A, { m: M, tint: k > 0 ? [1, 1, 1, k * .3] : null }); GL.draw(Models.shStripe, A, { m: M, mul: PC3[pl.slot] });
       GL.pass('glass'); GL.draw(Models.shGlass, A, { m: M, alpha: .36 + k * .32, tint: k > 0 ? [1, 1, 1, k * .6] : null });
       GL.pass('glow'); GL.draw(Models.shGlint, A, { m: M });
@@ -182,7 +196,8 @@ function drawPanel(c, pl) {
   c.save(); c.translate(r.x + (pl.hurtT > 0 && !G.reduce ? Math.sin(G.time * 70) * 8 * pl.hurtT : 0), r.y); c.globalAlpha = pl.gone ? .4 : 1;
   hudPlate(c, 0, 0, w, h, sk, danger && blink ? C.danger : col, danger && blink);
   plate(c, 0, 0, 66, h, sk); c.fillStyle = danger && blink ? C.danger : col; c.fill();
-  atxt(c, (pl.slot + 1) + 'P', 35, h / 2 + 13, 36, '#0a0f15', { ow: 0 });
+  atxt(c, (pl.slot + 1) + 'P', 35, h / 2 + 8, 34, '#0a0f15', { ow: 0 });
+  if (!lobby) for (let i = 0; i < 3; i++) { const sx = 13 + i * 15, on = pl.shCool <= 0 && i < 3 - pl.shHits; c.beginPath(); c.moveTo(sx, 56); c.lineTo(sx + 11, 56); c.lineTo(sx + 11, 63); c.quadraticCurveTo(sx + 10, 69, sx + 5.5, 71); c.quadraticCurveTo(sx + 1, 69, sx, 63); c.closePath(); if (on) { c.fillStyle = '#0a0f15'; c.fill(); } else { c.lineWidth = 1.5; c.strokeStyle = 'rgba(10,15,21,.55)'; c.stroke(); } }
   for (let i = 0; i < 3; i++) lifePip(c, 76 + i * 19, 12, 14, i < pl.lives, col);
   if (lobby) atxt(c, pl.gone ? 'AWAY' : 'READY', w - 22, 33, 25, pl.gone ? C.dim : C.signal, { al: 'right', ow: 4, sh: 0 });
   else { const s = String(Math.min(99999, pl.score | 0)).padStart(5, '0'), z = s.search(/[1-9]/), lead = z < 0 ? 4 : z; for (let i = 0; i < 5; i++) atxt(c, s[i], w - 30 - (4 - i) * 18, 34, 28, i < lead ? 'rgba(236,230,216,.22)' : C.paper, { ow: i < lead ? 0 : 4, sh: 0 }); }
@@ -193,8 +208,9 @@ function drawPanel(c, pl) {
   c.font = '700 17px ' + UIF; const nw = Math.min(c.measureText(pl.name).width + 26, w * .52);
   plate(c, sk + 4, -27, nw, 23, 6); c.fillStyle = 'rgba(7,11,16,.92)'; c.fill();
   c.save(); c.beginPath(); c.rect(sk + 8, -28, nw - 16, 26); c.clip(); txt(c, pl.name, sk + 17, -9, '700 17px ' + UIF, col); c.restore();
-  const tag = pl.gone ? 'LINK LOST' : pl.downT > 0 ? 'DOWN  ' + Math.ceil(pl.downT) : pl.cal ? 'LINING UP' : pl.cover ? 'SHIELD UP' : danger ? 'DANGER!' : pl.combo >= 5 && !lobby ? pl.combo + ' HITS' : '';
-  if (tag) { const tc = pl.downT > 0 || danger ? C.danger : pl.cover ? C.signal : C.amber; c.font = '700 17px ' + UIF; const tw = c.measureText(tag).width + 26; plate(c, w - tw - 2, -27, tw, 23, 6); c.fillStyle = tc; c.fill(); txt(c, tag, w - tw / 2 - 2, -15, '700 17px ' + UIF, '#0a0f15', 'center', 'middle'); }
+  const sneak = G.sn && !G.sn.alarm && G.phase === 'play', driving = G.ch && pl === G.driver;
+  const tag = pl.gone ? 'LINK LOST' : pl.downT > 0 ? 'DOWN  ' + Math.ceil(pl.downT) : pl.cal ? 'LINING UP' : driving && !pl.cover ? 'DRIVING' : pl.cover ? (sneak ? 'HIDING' : 'SHIELD UP') : sneak ? 'WALKING' : pl.shCool > 0 && !lobby ? 'SHIELD ' + Math.ceil(pl.shCool) + 's' : danger ? 'DANGER!' : G.tor && pl.th ? 'TORCH ON' : pl.combo >= 5 && !lobby ? pl.combo + ' HITS' : '';
+  if (tag) { const tc = pl.downT > 0 || danger || tag.startsWith('SHIELD ') && pl.shCool > 0 ? C.danger : pl.cover ? C.signal : sneak || driving ? C.ok : C.amber; c.font = '700 17px ' + UIF; const tw = c.measureText(tag).width + 26; plate(c, w - tw - 2, -27, tw, 23, 6); c.fillStyle = tc; c.fill(); txt(c, tag, w - tw / 2 - 2, -15, '700 17px ' + UIF, '#0a0f15', 'center', 'middle'); }
   c.restore();
 }
 function drawJoinPlate(c) {
@@ -212,7 +228,7 @@ function objLines() {
   const o = G.obj; if (!o) return [];
   return o.list.map(([k, t]) => {
     let st = 0, extra = '';
-    if (k === 'clear') st = o.clear ? 1 : 0;
+    if (k === 'clear') { st = o.clear ? 1 : 0; if (o.kills) extra = ' ' + o.kills[0] + '/' + o.kills[1]; }
     else if (k === 'drone') { st = o.drone[0] >= o.drone[1] ? 1 : 0; extra = ' ' + o.drone[0] + '/' + o.drone[1]; }
     else if (k === 'cctv') { st = o.cctv[0] >= o.cctv[1] ? 1 : 0; extra = ' ' + o.cctv[0] + '/' + o.cctv[1]; }
     else if (k === 'hvt') st = o.hvt[1] && o.hvt[0] >= o.hvt[1] ? 1 : 0;
@@ -220,7 +236,12 @@ function objLines() {
     else if (k === 'doze') st = o.doze;
     else if (k === 'bus') { st = o.clear ? (o.bus ? -1 : 1) : (o.bus ? -1 : 0); extra = o.bus ? ' (hits: ' + o.bus + ')' : ''; }
     else if (k === 'nades') { st = o.nades[1] && o.nades[0] >= o.nades[1] ? 1 : 0; extra = o.nades[1] ? ' ' + o.nades[0] + '/' + o.nades[1] : ''; }
-    else if (k === 'hostages') { st = G.hostHits ? -1 : o.clear ? 1 : 0; extra = ' ' + (5 - Math.min(5, 0)) + '/5'; }
+    else if (k === 'hostages' || k === 'protect') { st = G.rescued < (o.r0 === undefined ? 8 : o.r0) ? -1 : o.clear ? 1 : 0; extra = ' ' + G.rescued + '/8'; }
+    else if (k === 'sneak' || k === 'eyes') st = o.sneak || 0;
+    else if (k === 'cut') { st = o.cut && o.cut[0] >= o.cut[1] ? 1 : 0; extra = o.cut ? ' ' + o.cut[0] + '/' + o.cut[1] : ''; }
+    else if (k === 'escape') { st = o.clear ? 1 : 0; extra = o.esc ? '  · wave ' + Math.max(1, Math.min(o.esc[0] + 1, o.esc[1])) + ' of ' + o.esc[1] : ''; }
+    else if (k === 'cars') { st = G.ch && G.ch.stage !== 'cars' ? 1 : 0; extra = G.ch ? ' · ' + G.ch.killed + ' down' : ''; }
+    else if (k === 'rockets') { st = o.rk && o.rk[1] ? (G.rescued < (o.r0 || 8) ? -1 : o.boss ? 1 : 0) : 0; extra = o.rk && o.rk[1] ? ' ' + o.rk[0] + '/' + o.rk[1] : ''; }
     else if (k === 'boss') st = o.boss ? 1 : 0;
     else if (k === 'support') { st = o.clear ? 1 : 0; }
     return [t + extra, st];
@@ -235,21 +256,21 @@ function drawHUD(c) {
     txt(c, 'TEAM SCORE', 86, 44, '700 17px ' + UIF, C.hud);
     atxt(c, fmtN(teamScore()), 86, 92, 44, '#ffffff', { al: 'left', ow: 5, sh: 0 }); c.font = '400 44px ' + DISF; const sw = c.measureText(fmtN(teamScore())).width;
     txt(c, '/ 10,000', 86 + sw + 18, 90, '700 24px ' + UIF, C.dim);
-    const A = areaNow(); txt(c, 'LEVEL ' + G.stage + ' · ' + G.st.name + (A && A.name ? '  —  ' + A.name : ''), 30, 136, '700 18px ' + UIF, C.paper);
+    const A = areaNow(); txt(c, (G.st.label || 'LEVEL ' + G.stage) + ' · ' + G.st.name + (A && A.name && A.name !== G.st.name ? '  —  ' + A.name : ''), 30, 136, '700 18px ' + UIF, C.paper);
     // MISSION TIME, top centre
     glass(c, x - 170, 14, 340, 76, C.hud);
     txt(c, 'MISSION TIME', x, 38, '700 16px ' + UIF, C.hud, 'center');
     const mt = fmtT(G.mission); atxt(c, mt, x + 20, 80, 40, '#ffffff', { al: 'right', ow: 5, sh: 0 }); txt(c, '/ 10:00', x + 30, 78, '700 22px ' + UIF, C.dim);
     // BOSS: name, bar, timer
-    if (G.boss) {
-      const b = G.boss, bw = 680, bx = x - bw / 2 - 130, by = 118, n = 24, kk = clamp(b.hp / b.max, 0, 1), hot = b.state === 'aim' && Math.sin(G.time * 20) > 0;
+    if (G.boss || G.bossBar) {
+      const b = G.boss || G.bossBar, bw = 680, bx = x - bw / 2 - 130, by = 118, n = 24, kk = clamp(b.hp / b.max, 0, 1), hot = b.state === 'aim' && Math.sin(G.time * 20) > 0;
       c.font = '400 26px ' + DISF; const tw = c.measureText(b.name).width + 90;
       atxt(c, '//  ' + b.name + '  //', bx + bw / 2, by + 2, 26, '#ffffff', { ow: 4, sh: 0, col2: '#ffd0c8' });
       plate(c, bx - 10, by + 12, bw + 20, 34, 9); c.fillStyle = 'rgba(4,6,9,.86)'; c.fill(); c.lineWidth = 2; c.strokeStyle = rgba(C.danger, .8); c.stroke();
       for (let i = 0; i < n; i++) { plate(c, bx + i * bw / n + 2, by + 18, bw / n - 5, 22, 6); c.fillStyle = i / n < kk ? (hot ? '#fff6d8' : lin(c, bx, 0, bx + bw, 0, [0, '#c4261b', 1, C.danger])) : 'rgba(147,161,173,.16)'; c.fill(); }
       for (const f of [1 / 3, 2 / 3]) { c.fillStyle = '#fff'; c.fillRect(bx + bw * f - 1.5, by + 14, 3, 30); }
-      const tx = bx + bw + 30; plate(c, tx, by + 6, 236, 44, 10); c.fillStyle = b.timer < 10 && Math.sin(G.time * 12) > 0 ? '#ff6a5a' : C.danger; c.fill();
-      txt(c, 'BOSS TIMER', tx + 20, by + 34, '700 15px ' + UIF, '#ffffff'); atxt(c, fmtT(b.timer), tx + 218, by + 41, 30, '#ffffff', { al: 'right', ow: 4, sh: 0 });
+      const tx = bx + bw + 30; if (b.timer !== undefined) { plate(c, tx, by + 6, 236, 44, 10); c.fillStyle = b.timer < 10 && Math.sin(G.time * 12) > 0 ? '#ff6a5a' : C.danger; c.fill();
+      txt(c, 'BOSS TIMER', tx + 20, by + 34, '700 15px ' + UIF, '#ffffff'); atxt(c, fmtT(b.timer), tx + 218, by + 41, 30, '#ffffff', { al: 'right', ow: 4, sh: 0 }); }
     }
     // MISSION OBJECTIVE, top right
     const lines = objLines();
@@ -276,14 +297,14 @@ function drawHUD(c) {
     atxt(c, 'WARM-UP RANGE', VW - 34, 104, 44, '#fff6d8', { al: 'right', col2: C.gold });
     txt(c, 'Nothing here counts. Try your aim, grab a weapon crate, then press START.', VW - 34, 138, '600 22px ' + UIF, C.paper, 'right');
   }
-  const showPanels = lobby || inMission;
+  const showPanels = lobby || inMission || G.phase === 'vote';
   if (showPanels) { for (const pl of G.players) drawPanel(c, pl); drawJoinPlate(c); }
   if (G.phase === 'brief') drawBrief(c);
   if (G.phase === 'intro') {
     const k = clamp(G.phaseT / .25, 0, 1) * clamp((3.2 - G.phaseT) / .25, 0, 1), sl = G.reduce ? 0 : (1 - easeOut(clamp(G.phaseT / .35, 0, 1))) * 500;
     c.save(); c.globalAlpha = k;
     c.save(); c.transform(1, 0, -.2, 1, 0, 0); c.fillStyle = 'rgba(5,10,8,.86)'; c.fillRect(-200, 290, VW + 600, 270); stripes(c, -200, 290, VW + 600, 10, '#3d5a35', '#0e1610', 18); stripes(c, -200, 550, VW + 600, 10, '#3d5a35', '#0e1610', 18); c.restore();
-    atxt(c, 'LEVEL ' + G.stage, VW / 2 - sl, 362, 40, '#fff6d8', { col2: C.gold });
+    atxt(c, G.st.label || 'LEVEL ' + G.stage, VW / 2 - sl, 362, 40, '#fff6d8', { col2: C.gold });
     atxt(c, G.st.name, VW / 2 + sl, 480, 118, '#fff6d8', { col2: C.gold });
     txt(c, G.st.blurb, VW / 2, 530, '600 26px ' + UIF, C.paper, 'center'); c.restore();
   }
@@ -312,31 +333,7 @@ function figure(c, x, y, s, body, band, extra) {
   if (band) { c.fillStyle = band; c.fillRect(-28, -36, 9, 12); }
   if (extra) extra(c); c.restore();
 }
-function drawBrief(c) {
-  const k = clamp(G.phaseT / .4, 0, 1), W = 1700, H = 640, x0 = (VW - W) / 2, y0 = 120;
-  c.save(); c.globalAlpha = k; c.fillStyle = 'rgba(4,8,6,.82)'; c.fillRect(0, 0, VW, VH);
-  glass(c, x0, y0, W, H, C.gold, .9);
-  txt(c, 'DIS INTEL BRIEF  ·  OPERATION', x0 + 50, y0 + 52, '700 20px ' + UIF, C.gold);
-  atxt(c, 'BRING THEM HOME', x0 + 48, y0 + 118, 64, '#fff6d8', { al: 'left', col2: C.gold });
-  const cards = [
-    ['5 HOSTAGES', 'Held in a jungle kampung. Get them out alive.', C.ok, cc => { for (let i = 0; i < 5; i++) figure(cc, -88 + i * 44, 40, .5, '#c8b890'); }],
-    ['HOSTILES', 'Red armbands, masks, rifles. Shoot them before they fire.', C.danger, cc => { figure(cc, -40, 44, .9, '#4a5236', '#c4261b'); figure(cc, 40, 44, .9, '#2b2e26', '#c4261b'); }],
-    ["DON'T SHOOT", 'Villagers, animals, the hostages, and your lead (yellow armband).', C.ok, cc => { figure(cc, -50, 44, .9, '#5a7aa0', null, q => { q.fillStyle = '#c8a868'; q.beginPath(); q.moveTo(-34, -66); q.lineTo(34, -66); q.lineTo(0, -92); q.closePath(); q.fill(); }); figure(cc, 40, 44, .9, '#5a6440', '#f0d12a'); }],
-    ['MAIN TARGET', 'The hostile leader. Bald, beard, dark glasses. Last seen near the road.', C.gold, cc => { figure(cc, 0, 44, 1, '#161616', '#c4261b'); cc.strokeStyle = C.danger; cc.lineWidth = 4; cc.beginPath(); cc.arc(0, -20, 52, 0, TAU); cc.moveTo(-66, -20); cc.lineTo(-38, -20); cc.moveTo(38, -20); cc.lineTo(66, -20); cc.moveTo(0, -86); cc.lineTo(0, -58); cc.stroke(); }],
-  ];
-  const cw = (W - 100 - 3 * 30) / 4;
-  cards.forEach(([t, s, col, art], i) => {
-    const cx = x0 + 50 + i * (cw + 30), cy = y0 + 160;
-    plate(c, cx, cy, cw, 330, 10); c.fillStyle = 'rgba(255,255,255,.04)'; c.fill(); c.lineWidth = 2; c.strokeStyle = rgba(col, .6); c.stroke();
-    c.save(); c.translate(cx + cw / 2, cy + 130); art(c); c.restore();
-    atxt(c, t, cx + 26, cy + 220, 32, '#fff6d8', { al: 'left', col2: col });
-    c.font = '600 19px ' + UIF; const words = s.split(' '); let line = '', ly = cy + 256;
-    for (const w of words) { if (c.measureText(line + w).width > cw - 50) { txt(c, line, cx + 26, ly, '600 19px ' + UIF, C.paper); line = ''; ly += 25; } line += w + ' '; } txt(c, line, cx + 26, ly, '600 19px ' + UIF, C.paper);
-  });
-  txt(c, 'Point and tap to fire. Aim off the screen to raise your shield and reload. Watch for HOLD FIRE.', x0 + 50, y0 + H - 40, '600 21px ' + UIF, C.paper);
-  atxt(c, 'MISSION STARTS IN ' + Math.max(1, Math.ceil(11 - G.phaseT)), x0 + W - 50, y0 + H - 36, 28, C.gold, { al: 'right', ow: 4, sh: 0 });
-  c.restore();
-}
+function drawBrief(c) { Modes.drawBrief(c); }
 function drawLevelClear(c) {
   const R = G.results; if (!R) return;
   const w = 1000, h = 330, x0 = (VW - w) / 2, y0 = 220, k = clamp(G.phaseT / .3, 0, 1);
@@ -378,8 +375,8 @@ function drawDebrief(c) {
   atxt(c, R.pct.toFixed(1) + '%', cx - 110, 300, 150, '#ffe08a', { ow: 8, col2: '#d8a030' });
   txt(c, '—  ' + fmtN(R.score) + ' / 10,000  —', cx - 110, 360, '700 30px ' + UIF, C.paper, 'center');
   emblem(c, cx + 250, 236, 1.15, R.grade);
-  plate(c, cx - 300, 400, 600, 56, 12); c.fillStyle = 'rgba(0,0,0,.4)'; c.fill(); c.lineWidth = 2; c.strokeStyle = C.gold; c.stroke();
-  atxt(c, (R.hostHits ? '5 HOSTAGES RECOVERED · ' + R.hostHits + ' HIT' : '5 HOSTAGES RECOVERED'), cx, 440, 28, '#fff6d8', { ow: 4, sh: 0 });
+  plate(c, cx - 400, 400, 800, 56, 12); c.fillStyle = 'rgba(0,0,0,.4)'; c.fill(); c.lineWidth = 2; c.strokeStyle = C.gold; c.stroke();
+  atxt(c, R.hostages + ' OF 8 HOSTAGES HOME' + (R.route ? '  ·  INSERTED ' + (R.route === 'sea' ? 'BY SEA' : 'BY AIR') : ''), cx, 440, 28, '#fff6d8', { ow: 4, sh: 0 });
   // right: stats
   const stats = [['HIGH-VALUE TARGETS', R.hvt[0] + ' / ' + R.hvt[1]], ['ACCURACY', Math.round(R.acc * 100) + '%'], ["TODAY'S RANK", '#' + R.rank], ["TODAY'S BEST", R.best.toFixed(1) + '%']];
   stats.forEach(([t, v], i) => { const y = 150 + i * 120, x0 = VW - 520; plate(c, x0, y, 470, 96, 16); c.fillStyle = 'rgba(0,0,0,.35)'; c.fill(); c.lineWidth = 2; c.strokeStyle = rgba(C.gold, .8); c.stroke(); txt(c, t, x0 + 34, y + 58, '700 24px ' + UIF, '#fff6d8'); atxt(c, v, x0 + 440, y + 66, 46, '#ffe08a', { al: 'right', ow: 5, sh: 0 }); });
@@ -400,7 +397,7 @@ function render(c, w, h) {
     const m = pts[Math.min(2, pts.length - 1)]; if (m) { plate(c, m[0] - 80, m[1] - 50, 160, 32, 8); c.fillStyle = 'rgba(6,20,10,.82)'; c.fill(); c.lineWidth = 2; c.strokeStyle = C.ok; c.stroke(); txt(c, '✓ SAFE PATH', m[0], m[1] - 33, '700 17px ' + UIF, C.ok, 'center', 'middle'); }
   }
   for (const e of G.enemies) {
-    if (e.kind !== 'n' || e.state === 'down' || e.vis < .3) continue;
+    if (e.kind !== 'n' || e.fr || e.state === 'down' || e.vis < .3) continue;
     const P = ePose(e), ring = []; for (let i = 0; i < 28; i++) { const a = i / 28 * TAU, q = Cam.project(P.x + Math.cos(a) * 170, P.y > 50 ? P.y : 3, P.z - 60 + Math.sin(a) * 120); if (q[2] > 0) ring.push(q); }
     if (ring.length > 20) { c.beginPath(); ring.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.closePath(); c.fillStyle = 'rgba(255,40,20,.18)'; c.fill(); c.lineWidth = 3; c.strokeStyle = 'rgba(255,75,58,.8)'; c.stroke(); const lo = ring[7]; txt(c, '⚠ ALERT ZONE', lo[0], lo[1] + 22, '700 16px ' + UIF, '#ff8a7a', 'center'); }
     // torch beam
@@ -421,6 +418,7 @@ function render(c, w, h) {
   const tag = (x, y, text, col, bg) => { c.font = '700 15px ' + UIF; const tw = c.measureText(text).width + 18; rr(c, x - tw / 2, y - 12, tw, 22, 4); c.fillStyle = bg; c.fill(); c.lineWidth = 1.5; c.strokeStyle = col; c.stroke(); txt(c, text, x, y, '700 15px ' + UIF, col, 'center', 'middle'); };
   for (const f of G.friends) {
     if (f.type === 'patrol' || (f.type !== 'hostage' && f.type !== 'chicken' && f.type !== 'monkey' && !f.walk)) continue;
+    if (f.type === 'xh') { const q = Cam.project(f.x, 200, f.z); if (q[2] > 0) tag(q[0], q[1] - 10, "HOSTAGE: DON'T SHOOT", C.ok, 'rgba(6,24,12,.85)'); continue; }
     const [x, y, z] = friendPos(f), hy = f.type === 'hostage' ? 104 : f.type === 'buffalo' ? 175 : f.type === 'chicken' ? 52 : f.type === 'monkey' ? y + 78 : 200, q = Cam.project(x, f.type === 'monkey' ? hy : hy, z);
     if (q[2] <= 0) continue; const age = f.t - (f.delay || 0);
     if (f.type === 'hostage' || age < 3.5 || f.scared) tag(q[0], q[1] - 10, "DON'T SHOOT", C.ok, 'rgba(6,24,12,.85)');
@@ -482,7 +480,8 @@ function render(c, w, h) {
   c.globalAlpha = 1;
   for (const p of G.pops) { c.globalAlpha = clamp((1.1 - p.t) * 3, 0, 1); atxt(c, p.text, clamp(p.x, 260, VW - 260), clamp(p.y - p.t * 50, 160, VH - 120), p.size * 1.05, p.col, { ow: 6, sh: 0 }); }
   c.globalAlpha = 1;
+  Modes.draw2D(c);
   drawHUD(c);
-  const showX = G.phase === 'lobby' || G.phase === 'play' || G.phase === 'areaclr' || G.phase === 'intro';
-  if (showX) for (const pl of G.players) if (!pl.gone && pl.downT <= 0 && !pl.cal) drawCrosshair(c, pl);
+  const showX = (G.phase === 'lobby' || G.phase === 'play' || G.phase === 'areaclr' || G.phase === 'intro' || (G.phase === 'vote' && G.vote && !G.vote.done)) && !G.tor;
+  if (showX) for (const pl of G.players) if (!pl.gone && pl.downT <= 0 && !pl.cal && !(G.ch && pl === G.driver && !G.bt)) drawCrosshair(c, pl);
 }

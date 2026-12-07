@@ -54,6 +54,11 @@ const fs = require('fs');
   check('shield from a relay phone', byName('EVE').cover, byName('EVE'));
   await pads[4].locator('#bCover').dispatchEvent('pointerup');
   await pads[3].click('#pStart');
+  await host.waitForFunction(() => G.phase === 'vote', null, { timeout: 15000 });
+  for (const i of [0, 1, 2]) { await pads[i].locator('#bFire').dispatchEvent('pointerdown'); await pads[i].locator('#bFire').dispatchEvent('pointerup'); }
+  await host.waitForTimeout(800); await host.screenshot({ path: __dirname + '/../shots/m-vote6.png' });
+  await host.evaluate(() => { G.vote.dur = G.vote.t; });
+  await host.waitForFunction(() => G.phase === 'insert' && G.phaseT > 1.6, null, { timeout: 20000 }); await pads[3].click('#pStart');
   await host.waitForFunction(() => G.phase === 'brief', null, { timeout: 15000 });
   await host.screenshot({ path: __dirname + '/../shots/m-brief6.png' });
   await host.waitForFunction(() => G.phaseT > 1.6, null, { timeout: 20000 }); await pads[3].click('#pStart');
@@ -63,7 +68,7 @@ const fs = require('fs');
   await pads[1].locator('#bCover').dispatchEvent('pointerdown'); await pads[5].locator('#bCover').dispatchEvent('pointerdown');
   for (let k = 0; k < 4; k++) { for (const i of [0, 2, 3, 4]) { await pads[i].locator('#bFire').dispatchEvent('pointerdown'); await pads[i].locator('#bFire').dispatchEvent('pointerup'); } await host.waitForTimeout(350); }
   await host.waitForTimeout(600); hs = await H();
-  check('shots keep landing during play', ['ANNA', 'CAT', 'DEV', 'EVE'].every(n => byName(n).f === 5), hs.map(p => p.nm + ':' + p.f));
+  check('shots keep landing during play', ['ANNA', 'CAT', 'DEV', 'EVE'].every(n => byName(n).f === 5 + (n === 'ANNA' || n === 'CAT' ? 1 : 0)), hs.map(p => p.nm + ':' + p.f));      // ANNA, BEN and CAT also voted
   await host.screenshot({ path: __dirname + '/../shots/m-play6.png' });
   await pads[1].locator('#bCover').dispatchEvent('pointerup'); await pads[5].locator('#bCover').dispatchEvent('pointerup');
   // each phone gets its own row back from the screen (score, lives, slot)
@@ -81,7 +86,7 @@ const fs = require('fs');
   await host.waitForTimeout(3200); hs = await H();
   check('direct link lost mid-game: carries on over the relay', byName('ANNA') && byName('ANNA').relay && !byName('ANNA').gone, byName('ANNA'));
   await pads[0].locator('#bFire').dispatchEvent('pointerdown'); await pads[0].locator('#bFire').dispatchEvent('pointerup'); await host.waitForTimeout(800); hs = await H();
-  check('and its shots still count', byName('ANNA').f === 6, byName('ANNA'));
+  check('and its shots still count', byName('ANNA').f === 7, byName('ANNA'));
   // a seventh phone
   const p7 = await join({ nm: 'GUS', noP2P: true }, 6); await p7.waitForTimeout(3000);
   const m7 = await p7.evaluate(() => document.getElementById('aimMsg').textContent); hs = await H();

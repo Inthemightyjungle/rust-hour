@@ -43,9 +43,9 @@ const Host = (() => {
   // What the phones need back: phase, clock, and per-gun score / lives / hit and damage counters.
   function state() {
     const ps = {};
-    for (const pl of G.players) if (pl.src === 'gun') ps[pl.pid] = [pl.score | 0, pl.lives, pl.hitSeq, pl.dmgSeq, pl.warn > 0 ? 1 : 0, pl.downT > 0 ? Math.ceil(pl.downT) : 0, pl.slot, pl.combo, pl.grantSeq, pl.grantW, pl.blockSeq, pl.pingSeq, pl.penSeq];
+    for (const pl of G.players) if (pl.src === 'gun') ps[pl.pid] = [pl.score | 0, pl.lives, pl.hitSeq, pl.dmgSeq, pl.warn > 0 ? 1 : 0, pl.downT > 0 ? Math.ceil(pl.downT) : 0, pl.slot, pl.combo, pl.grantSeq, pl.grantW, pl.blockSeq, pl.pingSeq, pl.penSeq, 3 - pl.shHits, Math.ceil(pl.shCool)];
     const hold = G.hold && !G.hold.alert ? G.hold : null;
-    return { r: 'h', v: 3, hs: t0, ph: G.phase, st: G.stage, tl: Math.ceil(G.mission), hf: hold ? Math.max(1, Math.ceil(hold.t)) : 0, ht: hold ? hold.text : '', ps };      // v: lets a phone spot a big screen still running an older copy of the page
+    return { r: 'h', v: 3, hs: t0, ph: G.phase, st: G.stage, tl: Math.ceil(G.mission), hf: hold ? Math.max(1, Math.ceil(hold.t)) : 0, ht: hold ? hold.text : '', md: Modes.md(), dv: G.driver ? G.driver.pid : '', ps };      // v: lets a phone spot a big screen still running an older copy of the page
   }
   function syncGuns() {
     const now = performance.now(); let dup = false;
@@ -57,7 +57,7 @@ const Host = (() => {
       if (!pl) { pl = addPlayer(pr.pid, 'gun'); if (!pl) continue; pl.lastF = pr.f | 0; pl.lastGo = pr.go | 0; pl.x = pl.tx = clamp(+pr.x || .5, 0, 1); pl.y = pl.ty = clamp(+pr.y || .5, 0, 1); }
       pl.seen = now; pl.gone = false; pl.name = cleanName(pr.nm) || 'P' + (pl.slot + 1); pl.relay = !!Link.via && Link.via(pl.pid) === 'relay';
       pl.cal = clamp(pr.nc | 0, 0, 3);                // lining up its aim on the calibration targets: no crosshair, no shots, and the bots leave it alone
-      pl.tx = clamp(+pr.x || 0, 0, 1); pl.ty = clamp(+pr.y || 0, 0, 1); pl.cover = !!pr.cv && !pl.cal; pl.ammo = clamp(pr.am | 0, 0, 9);
+      pl.tx = clamp(+pr.x || 0, 0, 1); pl.ty = clamp(+pr.y || 0, 0, 1); pl.cover = !!pr.cv && !pl.cal; pl.th = !!pr.th && !pl.cal; pl.ammo = clamp(pr.am | 0, 0, 9);
       // The phone says which weapon it is holding; it only counts if this screen handed it out and it has rounds left.
       const claim = clamp(pr.w | 0, 0, 2), special = () => claim && claim === pl.grantW && pl.wLeft > 0 ? claim : 0;
       const f = pr.f | 0; if (f > pl.lastF && !pl.cal) { const n = Math.min(6, f - pl.lastF); for (let i = 0; i < n; i++) { const w = special(); if (w) pl.wLeft--; fire(pl, pr.fx, pr.fy, w); } } pl.lastF = f;
@@ -111,8 +111,9 @@ const Host = (() => {
     if (!running) return; raf = requestAnimationFrame(frame);
     const raw = Math.max(0, (ts - last) / 1000), dt = Math.min(.05, raw); last = ts; pace(raw);
     syncGuns();
+    if (mouse) mouse.th = !!mouse.trig && !mouse.cover;
     if (mouse && mouse.trig && mouse.weapon === 1) localFire();
-    if (!G.paused) update(dt);
+    if (!G.paused && !window.__freeze) update(dt);      // __freeze: tests hold the picture still
     c.setTransform(scale, 0, 0, scale, 0, 0); render(c, cv.width, cv.height);
     push(ts); dom(ts);
   }
@@ -130,6 +131,7 @@ const Host = (() => {
   function localFire() {
     const m = mouse, now = performance.now(); if (!m || m.cover || m.downT > 0 || G.paused || now < m.nextShot) return;
     m.x = m.tx; m.y = m.ty;
+    const md = Modes.md(); if (md === 'torch' || md === 'sneak' || md === 'vote' || (G.ch && m === G.driver && !G.bt)) { fire(m, m.x, m.y, 0); return; }     // no rounds used: a vote, the torch, sneaking, driving
     let w = m.weapon && m.wLeft > 0 ? m.weapon : 0; m.weapon = w;
     if (!w && m.ammo <= 0) { m.trig = false; Sfx.empty(); const [px, py] = panelCenter(m); pop('EMPTY: move the mouse off the game, or hold Space', px, py - 34, C.amber, 22, true); return; }
     if (w) { m.wLeft--; if (m.wLeft <= 0) { m.weapon = 0; } } else m.ammo--;

@@ -2,35 +2,29 @@
 
 A light-gun rescue game for one big screen (21:9) and up to 6 phones. The phones are the rifles: they aim with the gyroscope, and you tap to fire. To raise your shield and reload, point the phone off the screen.
 
-## The mission (about 5 to 8 minutes)
+## The mission (about 6 to 9 minutes)
 
-The game opens with a short briefing card ("DIS intel brief"), then three levels:
+1. **Deployment vote.** Everyone shoots a panel: **BY AIR** (C-130) or **BY SEA** (speedboat). Most votes wins; a tie is a coin toss.
+2. **Insertion cutscene.**
+   - By air: inside the C-130 under red light, the ramp opens, green light, the team jumps, parachutes over the jungle.
+   - By sea: a rigid inflatable boat runs in to the beach, the team jumps off and runs up into the trees.
+   - Both end at the same spot, where the taskforce lead briefs the team: 8 hostages, don't shoot civilians or animals, engage only if they attack first, shields take 3 hits.
+3. **Level 1, Jungle Recon** (dense rainforest): The Trail, The Creek, The Bunker (Heavy Gunner). More players means more hostiles in every wave.
+4. **Level 2, The Kampung** (stilt village at night):
+   - **Sneak in** (two areas). The team walks only while every player's shield is down. Raised, the shield is a grass bush. Sentries and CCTV cameras sweep visible sightlines across the ground; anyone whose bush is down when one passes over the team fills the detection meter.
+     - Unseen: the team slips past everyone and gets the stage's full score.
+     - Detected: points are lost at once, the village wakes up, and every hostile has to be cleared before moving on.
+   - **The door**: chains and padlocks. The guns become blowtorches: hold the trigger on a glowing ring to cut it. Eight cuts (4 padlocks, 4 links).
+   - **The breach**: the door is kicked in and the room plays in bullet time. 8 hostages sit among 10 captors: shoot between them.
+5. **Level 3, The Escape and The Getaway:**
+   - Fall back down the road toward the bus while pursuers come in waves. Hostages dash across the line of fire; hitting one loses one.
+   - Cutscene: the hostages board the bus.
+   - **Bus chase** from the driver's seat. Player 1 steers by pointing left and right (with one player the bus drives itself). Everyone else shoots the chase cars and their gunmen coming up the sides and ahead.
+   - **The leader** rides an armoured technical. His machine-gun sweep hits every player once: shields up. Then RPGs: 4 seconds of bullet time to shoot down 8 rockets (+1 per extra player). Each rocket that reaches the bus hurts everyone and costs a hostage.
+   - When he falls, more cars swarm the bus, and the unit you voted for arrives: fast jets (air) or navy helicopters (sea) wipe them out.
+6. **Ending:** the bus on the beach, the camera pulls back over the water as navy ships and aircraft come in, MISSION SUCCESS, then the debrief (mission %, grade, box scores, hostages home, route).
 
-1. **Jungle Recon** takes place in dense rainforest.
-   - Areas: The Trail, The Creek, The Bunker.
-   - Watch for drones. Villagers, buffalo and monkeys are not targets.
-   - Mini boss: the Heavy Gunner.
-2. **The Kampung** is a stilt-house village at night.
-   - Areas: Village Edge, The Target Hut, The Hostage Hut.
-   - Shoot out the CCTV cameras, stick to the green safe path and stay out of the red alert zones.
-   - Hold fire / stay quiet when told to, and take down the sleeping guard silently.
-   - Breach the hut where the 5 hostages are held.
-3. **The Dirt Road** runs through jungle at sunset.
-   - Areas: The Roadblock, The Bend, Last Stand.
-   - Shoot thrown grenades out of the air and protect the yellow ALL BEST TOUR bus.
-   - Final boss: the Hostile Leader, behind an armoured truck.
-     - At 2/3 and 1/3 health he runs to new cover: "HIT HIM BEFORE HE REACHES COVER". He regains 10% if he gets there unhurt.
-     - If the boss timer runs out, a taskforce sniper takes him down, but the team earns fewer points.
-
-**Ending:** the bus drives past the team and away, "5 HOSTAGES RECOVERED" appears, and the debrief follows. The debrief shows mission %, score out of 10,000, grade, box scores with the MVP, high-value targets, accuracy, today's rank and today's best.
-
-**Main-screen HUD (as in the concept deck):**
-- Team score out of 10,000 and mission time out of 10:00.
-- Mission objective checklist.
-- Boss bar and boss timer.
-- HOLD FIRE / STAY QUIET countdown.
-- On-screen markers: safe path, alert zones, CCTV status, DON'T SHOOT tags, and the taskforce lead's callouts.
-- Hit markers in each player's colour.
+**Shield:** blocks 3 aimed hits, then breaks for 10 seconds (you can still reload by aiming off the screen). The pips on each player plate and the phone's shield button show what is left.
 
 ## Files
 
@@ -38,10 +32,12 @@ The game opens with a short briefing card ("DIS intel brief"), then three levels
   - `30-art.js`: painted textures and skies.
   - `31-gl.js`: a small WebGL engine.
   - `32-world.js`: people, props and scenery builders.
-  - `33-sets.js`: the three level sets, with view culling and detail levels.
-  - `40-stages.js`: levels, areas, cover spots and waves.
-  - `50-game.js`: rules.
-  - `55-draw.js`: 3D drawing and the HUD.
+  - `33-sets.js`: the level sets, with view culling and detail levels.
+  - `34-scenes.js`: the C-130, the coast and the looping getaway road, plus vehicles, parachutes, the bush, chains and the bus interior.
+  - `40-stages.js`, `41-stages2.js`: levels, areas, cover spots, waves, sentries and cameras.
+  - `50-game.js`: core rules (shooting, shields, waves, bosses).
+  - `52-modes.js`: the set pieces: vote, insertion, sneaking, blowtorch, breach, escape, bus chase, rescue.
+  - `55-draw.js`, `56-modes-draw.js`: 3D drawing, the HUD, and the set pieces' overlays.
   - `60-host.js`: the big screen.
   - `70-pad.js`: the phone.
 - `build.py` writes two editions:
@@ -63,10 +59,10 @@ The tests drive Chrome with Playwright. Each script names the Playwright and Chr
 
 - `node test/syntax.js`: parses the built pages.
 - `node test/spots.js`: checks every hiding place is on screen and can be shot.
-- `node test/run.js [players] [accuracy]`: plays a whole mission with scripted shooters and prints the timeline and result.
+- `node test/run.js [players] [accuracy] [period] [sneakDiscipline]`: plays a whole mission with scripted shooters and prints the timeline and result. `ROUTE=sea` makes them vote for the boat; `START=3` starts at level 3.
 - `node test/t13.js`: six phones on mixed networks, a seventh phone refused, and a direct link lost mid-game.
-- `node test/pad.js`: the phone shows HOLD FIRE and the DON'T SHOOT penalty.
-- `node test/s1.js [lobby,brief,1.0,...,ending,debrief]`: screenshots into `shots/`.
+- `node test/pad.js`: the phone switches to sneaking (no fire, HIDE), the blowtorch, driving, the broken-shield countdown, and the DON'T SHOOT penalty.
+- `node test/s1.js [lobby,1.0,...,debrief]` and `node test/s2.js [vote,air1,...,beach2]`: screenshots into `shots/`.
 
 ## Performance
 

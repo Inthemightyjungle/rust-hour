@@ -15,6 +15,8 @@ function clearance(st) {
     for (const h of A.hostages) boxes.push([h.x - 80, h.z - 80, h.x + 80, h.z + 80]);
     if (A.bus) boxes.push([A.bus[0] - 220, A.bus[1] - 660, A.bus[0] + 220, A.bus[1] + 660]);
     segs.push([A.cx - 1, A.cz - 400, A.cx + 1, A.cz + 380, 360]);
+    if (A.runTo) segs.push([A.cx, A.cz, A.cx, A.cz + A.runTo + 900, 700]);          // the sneak path stays open
+    for (const e of A.eyes || []) segs.push([A.cx, A.cz + (A.runTo || 0) * .5, e.x, e.z, 150]);
   }
   return (x, z, r) => {
     for (const b of boxes) if (x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) return false;
@@ -22,7 +24,7 @@ function clearance(st) {
     return true;
   };
 }
-function bounds(st) { let x0 = 1e9, x1 = -1e9, z1 = -1e9; for (const A of st.areas) { if (A.inside) continue; x0 = Math.min(x0, A.cx); x1 = Math.max(x1, A.cx); z1 = Math.max(z1, A.cz); } return [x0 - 3600, x1 + 3600, -1400, z1 + 6200]; }
+function bounds(st) { let x0 = 1e9, x1 = -1e9, z1 = -1e9; for (const A of st.areas) { if (A.inside) continue; for (const [x, z] of [[A.cx, A.cz], ...A.views]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z1 = Math.max(z1, z); } } return [x0 - 3600, x1 + 3600, -1400, z1 + 6200]; }
 // jittered grid of places to put something
 function scatter(R, x0, x1, z0, z1, cell, fn) { for (let x = x0; x < x1; x += cell) for (let z = z0; z < z1; z += cell) fn(x + R() * cell, z + R() * cell); }
 // How far in front of the nearest camera that can see a point (Infinity if none can). Includes the walks between stops,
@@ -30,7 +32,7 @@ function scatter(R, x0, x1, z0, z1, cell, fn) { for (let x = x0; x < x1; x += ce
 function viewDepth(st) {
   const cams = [];
   st.areas.forEach((A, i) => {
-    if (A.inside) return; cams.push([A.cx, A.cz, 0]);
+    if (A.inside) return; cams.push([A.cx, A.cz, 0]); for (const v of A.views) cams.push(v);
     const B = st.areas[i + 1]; if (!B || B.cut || B.inside) return;
     const head = Math.atan2(B.cx - A.cx, B.cz - A.cz), turn = Math.abs(B.cx - A.cx) > 50;
     for (const k of [.25, .5, .75]) { const e = k * k * (3 - 2 * k); cams.push([lerp(A.cx, B.cx, e), lerp(A.cz, B.cz, e), turn ? head * .5 * Math.sin(k * Math.PI) : 0]); }
@@ -123,14 +125,13 @@ const SETS = {
     // the inside of the hostage hut, built around its camera far from the village
     for (const A of st.areas) {
       if (!A.inside) continue;
-      const cx = A.cx, fb = T('floorboards'), wv = T('weave'), H = 430, x0 = cx - 1500, x1 = cx + 1500, z0 = -300, z1 = 1540;
+      const cx = A.cx, fb = T('floorboards'), wv = T('weave'), H = 430, x0 = cx - 1500, x1 = cx + 1500, z0 = -300, z1 = 1760;
       ground(fb, x0, x1, z0, z1, 256, 0, tint(R, .7, .8));
       W_.op.quad([x0, 0, z0], [x0, 0, z1], [x0, H, z1], [x0, H, z0], [1, 0, 0], WHT, wv); W_.op.quad([x1, 0, z1], [x1, 0, z0], [x1, H, z0], [x1, H, z1], [-1, 0, 0], WHT, wv);
       W_.op.quad([x0, H, z0], [x1, H, z0], [x1, H, z1], [x0, H, z1], [0, -1, 0], col3('#1a120c'));
       for (let x = x0 + 200; x < x1; x += 420) W_.op.box(x, H - 40, z0, x + 26, H - 14, z1, col3('#3a2818'));
       W_.op.box(x0, H - 60, 700, x1, H - 30, 730, col3('#3a2818'));
-      for (const [x, z] of [[cx - 120, 1200], [cx + 760, 1100], [cx - 1100, 1250]]) { W_.op.box(x - 8, 70, z - 8, x + 8, 92, z + 8, col3('#ffd9a0', 1)); wallGlow(x, 140, 1505, 320, col3('#ffa050', 1, .28)); floorGlow(x, z, 420, col3('#ff9a50', 1, .32)); }
-      W_.op.box(cx - 140, 78, 1150, cx - 100, 84, 1190, col3('#3a2818'));
+      for (const [x, z] of [[cx - 1380, 1640], [cx + 1380, 1660], [cx + 40, 1690]]) { W_.op.box(x - 8, 70, z - 8, x + 8, 92, z + 8, col3('#ffd9a0', 1)); wallGlow(x, 140, 1705, 320, col3('#ffa050', 1, .28)); floorGlow(x, z - 300, 520, col3('#ff9a50', 1, .3)); }
     }
   },
   road(st, R) {
@@ -171,7 +172,7 @@ function buildWorld(st) {
   const back = [], T2 = THEMES[st.theme] || THEMES.jungle, R2 = srand(st.theme.charCodeAt(0) * 41 + 3);
   const [sky, sc] = mk(VW, VH); T2.sky(sc, R2); const fw = VW + 2 * 1750 * T2.pf[0] + 900, [far, fc] = mk(fw, VH); T2.far(fc, fw, R2);
   back.push({ cv: sky, w: VW, pf: 0 }, { cv: far, w: fw, pf: T2.pf[0] });
-  return Object.assign(W, { back, L: LIGHT[st.theme], gl: null });
+  return Object.assign(W, { back, L: LIGHT[st.theme], gl: null, loop: st.theme === 'chase' ? CHASE_L : 0 });
 }
 // The level is cut into squares so a frame only draws the squares the camera can see.
 const CHUNK = 1500;
@@ -190,16 +191,17 @@ function uploadWorld(W) {
   W.tris = (W.op.d.length + W.fl.d.length) / 36 | 0; W.op = W.fl = W.dc = W.gw = null;
 }
 // chunks inside the view and nearer than the fog wall, nearest first
-function visibleChunks(list, maxD) {
+function visibleChunks(list, maxD, oz) {
+  oz = oz || 0;
   const p = Cam.p, f = Cam.f, r = Cam.r, u = Cam.u, th = VW / 2 / F3 * 1.08, tv = VH / 2 / F3 * 1.15;
   const N = [[f[0] * th - r[0], f[1] * th - r[1], f[2] * th - r[2]], [f[0] * th + r[0], f[1] * th + r[1], f[2] * th + r[2]], [f[0] * tv - u[0], f[1] * tv - u[1], f[2] * tv - u[2]], [f[0] * tv + u[0], f[1] * tv + u[1], f[2] * tv + u[2]], f];
   const out = [];
   next: for (const m of list) {
     const b = m.b;
-    for (const n of N) { const s = n[0] * ((n[0] >= 0 ? b[3] : b[0]) - p[0]) + n[1] * ((n[1] >= 0 ? b[4] : b[1]) - p[1]) + n[2] * ((n[2] >= 0 ? b[5] : b[2]) - p[2]); if (s < 0) continue next; }
-    const near = f[0] * ((f[0] >= 0 ? b[0] : b[3]) - p[0]) + f[1] * ((f[1] >= 0 ? b[1] : b[4]) - p[1]) + f[2] * ((f[2] >= 0 ? b[2] : b[5]) - p[2]);
+    for (const n of N) { const s = n[0] * ((n[0] >= 0 ? b[3] : b[0]) - p[0]) + n[1] * ((n[1] >= 0 ? b[4] : b[1]) - p[1]) + n[2] * ((n[2] >= 0 ? b[5] : b[2]) + oz - p[2]); if (s < 0) continue next; }
+    const near = f[0] * ((f[0] >= 0 ? b[0] : b[3]) - p[0]) + f[1] * ((f[1] >= 0 ? b[1] : b[4]) - p[1]) + f[2] * ((f[2] >= 0 ? b[2] : b[5]) + oz - p[2]);
     if (near > maxD) continue;
-    m.dd = (m.c[0] - p[0]) ** 2 + (m.c[2] - p[2]) ** 2; out.push(m);
+    m.dd = (m.c[0] - p[0]) ** 2 + (m.c[2] + oz - p[2]) ** 2; out.push(m);
   }
   return out.sort((a, b) => a.dd - b.dd);
 }

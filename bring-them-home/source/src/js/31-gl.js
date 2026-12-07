@@ -150,8 +150,8 @@ function cross3(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * 
 
 const GL = (() => {
   let gl = null, loc = null, bound = null;
-  const VS = 'attribute vec3 aPos;attribute vec3 aNor;attribute vec4 aCol;attribute vec2 aUV;uniform mat4 uVP;uniform mat4 uM;uniform vec3 uCam;varying vec3 vNor;varying vec4 vCol;varying vec2 vUV;varying float vDist;' +
-    'void main(){vec4 w=uM*vec4(aPos,1.0);vNor=mat3(uM)*aNor;vCol=aCol;vUV=aUV;vDist=distance(w.xyz,uCam);gl_Position=uVP*w;}';
+  const VS = 'attribute vec3 aPos;attribute vec3 aNor;attribute vec4 aCol;attribute vec2 aUV;uniform mat4 uVP;uniform mat4 uM;uniform vec3 uCam;uniform vec2 uBend;varying vec3 vNor;varying vec4 vCol;varying vec2 vUV;varying float vDist;' +
+    'void main(){vec4 w=uM*vec4(aPos,1.0);float bz=max(w.z-uBend.x,0.0);w.x+=uBend.y*bz*bz;vNor=mat3(uM)*aNor;vCol=aCol;vUV=aUV;vDist=distance(w.xyz,uCam);gl_Position=uVP*w;}';
   const FS = 'precision mediump float;uniform sampler2D uTex;uniform vec3 uSun;uniform vec3 uSunCol;uniform vec3 uAmb;uniform vec3 uFogCol;uniform float uFog;uniform vec4 uTint;uniform vec3 uMul;uniform float uAlpha;uniform float uCut;varying vec3 vNor;varying vec4 vCol;varying vec2 vUV;varying float vDist;' +
     'void main(){vec4 t=texture2D(uTex,vUV);if(t.a<uCut)discard;vec3 base=t.rgb*vCol.rgb*uMul;vec3 nn=normalize(vNor);float d=max(dot(nn,uSun),0.0)+uCut*0.45*max(-dot(nn,uSun),0.0);vec3 col=mix(base*(uAmb+uSunCol*d),base,vCol.a);col=mix(col,uTint.rgb,uTint.a);' +
     'float fog=clamp(1.0-exp(-vDist*uFog),0.0,1.0);col=mix(col,uFogCol,fog);gl_FragColor=vec4(col,t.a*uAlpha);}';
@@ -166,7 +166,7 @@ const GL = (() => {
         if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
         gl.useProgram(p); loc = {};
         for (const a of ['aPos', 'aNor', 'aCol', 'aUV']) { loc[a] = gl.getAttribLocation(p, a); gl.enableVertexAttribArray(loc[a]); }
-        for (const u of ['uVP', 'uM', 'uCam', 'uTex', 'uSun', 'uSunCol', 'uAmb', 'uFogCol', 'uFog', 'uTint', 'uMul', 'uAlpha', 'uCut']) loc[u] = gl.getUniformLocation(p, u);
+        for (const u of ['uBend', 'uVP', 'uM', 'uCam', 'uTex', 'uSun', 'uSunCol', 'uAmb', 'uFogCol', 'uFog', 'uTint', 'uMul', 'uAlpha', 'uCut']) loc[u] = gl.getUniformLocation(p, u);
         gl.uniform1i(loc.uTex, 0); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clearColor(0, 0, 0, 1);
         return true;
       } catch (e) { gl = null; return false; }
@@ -182,8 +182,10 @@ const GL = (() => {
     begin(w, h, L, vp, cam) {
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); gl.depthMask(true); gl.disable(gl.BLEND); gl.clearColor(L.fog[0], L.fog[1], L.fog[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform3fv(loc.uSun, L.sun); gl.uniform3fv(loc.uSunCol, L.sunCol); gl.uniform3fv(loc.uAmb, L.amb); gl.uniform3fv(loc.uFogCol, L.fog);
-      gl.uniformMatrix4fv(loc.uVP, false, vp); gl.uniform3fv(loc.uCam, cam);
+      gl.uniformMatrix4fv(loc.uVP, false, vp); gl.uniform3fv(loc.uCam, cam); gl.uniform2f(loc.uBend, 0, 0);
     },
+    // the road ahead curves: x shifts by k * (z - z0)^2 beyond z0
+    bend(z0, k) { gl.uniform2f(loc.uBend, z0, k); },
     // o: { m: model matrix, tint: [r,g,b,a], mul: [r,g,b], alpha, fog, cut: alpha below this is not drawn (leaves, fronds) }
     draw(mesh, tex, o) {
       o = o || {};

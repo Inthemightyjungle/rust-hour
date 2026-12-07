@@ -52,65 +52,14 @@ const STAGE_DEFS = [
       waves: [], boss: { type: 'gunner', name: 'HEAVY GUNNER', covers: [0, 1, 2], timer: 40, hp: [60, 28] },
       objectives: [['boss', 'Down the heavy gunner'], ['support', 'Take out his support gunners']] },
   ] },
-  { name: 'THE KAMPUNG', theme: 'kampung', blurb: 'Night. Five hostages in the village. Move quietly.', areas: [
-    { name: 'VILLAGE EDGE', cam: [0, 0], pool: 900, budget: 65, say: 'FOLLOW THE SAFE PATH. TAKE OUT THE CAMERAS.', lead: [-310, 560],
-      props: [['hut', -950, 2300, { w: 640, open: [{ x: 120, y: 0, w: 110, h: 190, door: 1 }, { x: 380, y: 80, w: 150, h: 100, lit: 1 }], lamp: 'l' }],
-        ['hut', 420, 2700, { w: 620, tex: 'planksBlue', roof: 'zinc', open: [{ x: 90, y: 80, w: 140, h: 100, lit: 1 }, { x: 330, y: 0, w: 110, h: 190, door: 1 }], lamp: 'r' }],
-        ['hut', 1150, 2250, { w: 600, open: [{ x: 110, y: 80, w: 140, h: 100, shut: 1 }, { x: 360, y: 0, w: 110, h: 190, door: 1, lit: 1 }] }],
-        ['jar', -380, 1150], ['woodpile', 640, 1250], ['fence', -820, 1550], ['drums', 860, 1500], ['palm', -1250, 1900], ['palm', 1050, 3300], ['jar', -340, 520]],
-      spots: [[3, 'top'], [4, 'top', .3], [4, 'top', .7], [5, 'top', .5], [6, 'top'], [0, 'in', 0], [0, 'in', 1], [1, 'in', 0], [1, 'in', 1], [2, 'in', 1], [7, 'r'], [8, 'l']],
-      cctv: [[-640, 520, 2290, 'hut'], [180, 430, 1700, 'pole'], [910, 470, 2240, 'hut']],
-      hold: { wave: 1, text: 'HOLD FIRE', dur: 5, patrol: [[-1800, 1800, 1750]] },
-      path: [[0, 320], [150, 800], [-120, 1300], [180, 1750], [260, 2300]],
-      waves: [[[4, 'n', 0], [0, 'n', .5]], [[5, 'g', 0], [7, 'n', .4], [3, 'g', .8, 2], [10, 'g', 1.2, 3]], [[8, 'c', 0], [9, 'e', .3], [6, 'g', .7], [11, 's', 1.1], [1, 'g', 1.5, 2]]],
-      friends: [['chicken', 300, 1900], ['chicken', 380, 1960], ['chicken', -700, 1800]],
-      objectives: [['cctv', 'Disable the CCTV cameras'], ['hold', 'Hold fire as the patrol passes'], ['clear', 'Take out the sentries']] },
-    { name: 'THE TARGET HUT', cam: [2800, 300], pool: 800, budget: 60, say: 'STAY QUIET. GUARD ASLEEP BY THE STAIRS.', lead: [-300, 560],
-      props: [['hut', 80, 2000, { w: 700, d: 480, open: [{ x: 290, y: 0, w: 120, h: 190, door: 1, lock: 1 }, { x: 70, y: 80, w: 150, h: 100, lit: 1 }, { x: 500, y: 80, w: 150, h: 100, lit: 1 }], lamp: 'r' }],
-        ['hut', -1350, 2500, { w: 600, tex: 'planksBlue', open: [{ x: 250, y: 0, w: 110, h: 190, door: 1, lit: 1 }] }],
-        ['woodpile', -640, 1300], ['crate', 780, 1200], ['drums', 1020, 1600], ['palm', 1650, 2300], ['post', -320, 1760], ['jar', 300, 1350], ['fence', 1450, 1050], ['woodpile', -330, 500, { w: 300 }]],
-      spots: [[6, 'stand'], [2, 'top', .3], [2, 'top', .7], [3, 'top'], [4, 'top'], [5, 'l'], [0, 'in', 1], [0, 'in', 2], [1, 'in', 0], [7, 'top']],
-      cctv: [[-310, 530, 1990, 'hut']],
-      hold: { wave: 0, text: 'STAY QUIET', dur: 5, patrol: [[1900, -1600, 1500]] },
-      waves: [[[0, 'z', 0]], [[1, 'n', 0], [6, 'g', .4], [3, 'g', .8, 2]], [[8, 'c2', 0], [7, 'g', .3], [4, 's', .7], [9, 'g', 1.1, 2], [5, 'n', 1.4, 3]]],
-      friends: [['chicken', 600, 1700], ['chicken', 680, 1760]],
-      objectives: [['hold', 'Stay quiet'], ['doze', 'Silent takedown on the sleeping guard'], ['cctv', 'Disable the CCTV camera'], ['clear', 'Clear the guards']] },
-    { name: 'THE HOSTAGE HUT', cam: [30000, 0], pool: 1100, budget: 55, say: "BREACH! HOSTAGES FRONT. DON'T HIT THEM.", lead: [-760, 760], cut: 1, light: 'hut', inside: 1,
-      props: [['wall', 0, 1520, { w: 2900, h: 430, open: [{ x: 620, y: 0, w: 170, h: 220 }, { x: 1400, y: 150, w: 260, h: 140, moon: 1 }, { x: 2110, y: 0, w: 170, h: 220 }] }],
-        ['wall', -1000, 820, { w: 900, h: 430, open: [{ x: 120, y: 0, w: 170, h: 220 }] }],
-        ['wall', 1050, 900, { w: 900, h: 430, open: [{ x: 560, y: 0, w: 170, h: 220 }, { x: 150, y: 110, w: 220, h: 120, moon: 1 }] }],
-        ['sacks', -520, 1080], ['table', 640, 1150], ['post', -150, 1400], ['post', 430, 1400], ['crate', -760, 1300], ['sacks', 780, 1290]],
-      spots: [[5, 'stand'], [6, 'stand'], [0, 'in', 0], [0, 'in', 2], [3, 'top'], [4, 'top'], [7, 'top'], [8, 'top']],
-      hostages: [[-600, 1360, 'h1'], [-310, 1360, 'h2'], [10, 1360, 'h3'], [300, 1360, 'h4'], [600, 1360, 'h5']],
-      waves: [[[0, 'g', 0], [1, 'g', .2]], [[3, 'g', 0], [5, 'g', .4], [2, 'n', .8, 2]], [[4, 'e', 0], [6, 'g', .4], [2, 'g', .8, 2], [7, 'h', 1.1, 3]]],
-      objectives: [['hostages', 'Keep the hostages safe'], ['clear', 'Clear the hut']] },
-  ] },
-  { name: 'THE DIRT ROAD', theme: 'road', blurb: 'Get the bus and the hostages out. The leader is on the road.', areas: [
-    { name: 'THE ROADBLOCK', cam: [0, 0], pool: 800, budget: 60, say: 'ROADBLOCK! GRENADES: SHOOT THEM DOWN!', lead: [-300, 560], bus: [560, 3300],
-      props: [['drums', -520, 1300], ['sandbags', 560, 1500], ['car', -720, 2300], ['logpile', 780, 2500], ['palm', -930, 1700], ['crate', 400, 2150], ['shelter', 1350, 3000, { open: [{ x: 30, y: 30, w: 130, h: 200, z: 150 }] }], ['rock', -330, 520]],
-      spots: [[0, 'top'], [1, 'top', .3], [1, 'top', .7], [2, 'top', .3], [2, 'top', .7], [3, 'top', .5], [4, 'l'], [5, 'top'], [6, 'in', 0]],
-      waves: [[[1, 'g', 0], [0, 'g', .4]], [[3, 'x', 0], [5, 'g', .4], [7, 'g', .8, 2], [4, 'g', 1.2, 3]], [[2, 'h', 0], [6, 's', .4], [8, 'x', .8], [0, 'g', 1.2, 2]]],
-      friends: [['chicken', -500, 2600], ['buffalo', 1900, -1900, 3900, 6, 28]],
-      objectives: [['clear', 'Clear the road to the bus'], ['nades', 'Shoot down the grenades']] },
-    { name: 'THE BEND', cam: [0, 3400], pool: 900, budget: 65, say: 'THEY ARE SHOOTING AT THE BUS!', lead: [-300, 560], bus: [600, 2600],
-      props: [['logpile', -700, 1100], ['sandbags', -520, 1800], ['trunk', -880, 1500], ['car', 820, 900], ['rock', 1200, 2700], ['palm', -1150, 2700], ['drums', -460, 2700], ['logpile', 1350, 3400], ['rock', -330, 520]],
-      spots: [[0, 'top', .3], [0, 'top', .7], [1, 'top'], [2, 'l'], [2, 'r'], [3, 'top', .4], [4, 'top'], [5, 'r'], [6, 'top'], [7, 'top', .5]],
-      waves: [[[0, 'g', 0], [5, 'g', .4], [2, 'g', .8, 2]], [[6, 'x', 0], [3, 'e', .4], [9, 'g', .8], [1, 'g', 1.2, 2]], [[4, 'h', 0], [8, 's', .4], [7, 'x', .8], [2, 'g', 1.2, 2], [0, 'g', 1.5, 3]]],
-      busTargets: 1,
-      objectives: [['bus', 'Protect the bus'], ['clear', 'Clear the ambush'], ['hvt', 'Take down the officer']] },
-    { name: 'LAST STAND', cam: [0, 6800], pool: 1100, budget: 56, say: 'THAT IS HIM. THE LEADER. BEHIND THE TRUCK!', lead: [-300, 560], bus: [700, 3000],
-      props: [['truck', -120, 1900], ['shelter', -700, 1450, { open: [{ x: 30, y: 30, w: 130, h: 200, z: 150 }] }], ['sandbags', 260, 980, { w: 380 }], ['logpile', 950, 1500], ['palm', 560, 2150], ['car', 1350, 2300], ['rock', -330, 520]],
-      spots: [[3, 'top', .3], [3, 'top', .7], [4, 'l'], [4, 'r'], [5, 'top', .3], [5, 'top', .7]],
-      waves: [], boss: { type: 'leader', name: 'HOSTILE LEADER', covers: [0, 1, 2], timer: 50, hp: [70, 32] },
-      objectives: [['boss', 'Stop the hostile leader'], ['nades', 'Shoot down the grenades']] },
-  ] },
+  null, null,      // levels 2 and 3 live in 41-stages2.js
 ];
 
 function compileStage(def, idx) {
-  const st = { idx, name: def.name, theme: def.theme, blurb: def.blurb || '', lobby: !!def.lobby, areas: [], props: [] };
+  const st = { idx, name: def.name, theme: def.theme, blurb: def.blurb || '', label: def.label || '', lobby: !!def.lobby, areas: [], props: [] };
   def.areas.forEach((a, ai) => {
     const cx = a.cam[0], cz = a.cam[1];
-    const local = a.props.map(([t, x, z, o], pi) => {
+    const local = (a.props || []).map(([t, x, z, o], pi) => {
       const T = PROPS[t]; o = o || {};
       const uw = o.w || T.w, uh = o.h || (t === 'hut' ? 0 : T.h), d = o.d || T.d;
       const p = { t, x0: cx + x - uw / 2, z: cz + z, d, uw, uh, o, seed: idx * 100 + ai * 10 + pi, open: o.open || null };
@@ -121,6 +70,9 @@ function compileStage(def, idx) {
     st.areas.push({ i: ai, name: a.name || '', cx, cz, boss: a.boss || null, drone: a.drone || 0, drone2: a.drone2 || 0, waves: a.waves || [], pool: a.pool || 0, budget: a.budget || 60, say: a.say || '',
       lead: a.lead ? L(a.lead) : null, cut: !!a.cut, light: a.light || null, inside: !!a.inside, hold: a.hold || null, busTargets: !!a.busTargets, objectives: a.objectives || [],
       bus: a.bus ? L(a.bus) : null, path: (a.path || []).map(L), friends: (a.friends || []).map(f => f.slice()),
+      mode: a.mode || '', camY: a.camY, pitch: a.pitch, cutText: a.cutText || '', runTo: a.runTo, watch: a.watch || [], views: (a.views || []).map(v => [cx + v[0], cz + v[1], v[2] || 0]),
+      foes: (a.foes || []).map(([x, z, k]) => [cx + x, cz + z, k || 'g']), door: a.door ? [cx + a.door[0], a.door[1], cz + a.door[2]] : null,
+      eyes: (a.eyes || []).map(q => Object.assign({}, q, { x: cx + q.x, z: cz + q.z, x1: q.x1 === undefined ? undefined : cx + q.x1 })),
       cctv: (a.cctv || []).map(([x, y, z, m]) => ({ x: cx + x, y, z: cz + z, mount: m })), hostages: (a.hostages || []).map(([x, z, look]) => ({ x: cx + x, z: cz + z, look })),
       props: local, spots: (a.spots || []).map(([pi, side, o]) => ({ prop: local[pi], side, o: o === undefined ? .5 : o })) });
   });
@@ -129,6 +81,7 @@ function compileStage(def, idx) {
 
 // ---------- where a hostile stands right now. vis 0..1 is how far it has come out of cover ----------
 function ePose(e) {
+  if (e.fr) { const f = e.fr; return { x: f.x, y: f.y || 0, z: f.z, sc: f.sc || 1, tilt: 0, yaw: f.yaw || 0, run: f.run ? 1 : 0, kneel: f.kneel || 0 }; }
   const sp = e.spot, p = sp.prop, v = easeOut(clamp(e.vis, 0, 1)), sc = 1;
   if (sp.side === 'top') { const up = Math.max(-34, p.uh - 100); return { x: p.x0 + p.uw * sp.o, y: lerp(up - 130, up, v), z: p.z + p.d + 30, sc, tilt: 0 }; }
   if (sp.side === 'l') return { x: p.x0 - lerp(-40, 34, v), y: 0, z: p.z + p.d * .5, sc, tilt: .12 * v };
@@ -140,7 +93,7 @@ function ePose(e) {
 }
 function chest(e) { const P = ePose(e); return [P.x, P.y + 125 * P.sc, P.z - 12]; }
 function headOf(e) { const P = ePose(e); return [P.x - Math.sin(P.tilt) * 163, P.y + 163 * P.sc, P.z]; }
-function muzzle(e) { const P = ePose(e); return [P.x + 7, P.y + 135 * P.sc, P.z - 80]; }
+function muzzle(e) { const P = ePose(e), y = P.yaw || 0, c = Math.cos(y), s = Math.sin(y); return [P.x + 7 * c - 80 * s, P.y + 135 * P.sc, P.z - 7 * s - 80 * c]; }
 function dronePos(e) { const k = e.t / e.dur; return [lerp(e.x0, e.x1, k), lerp(e.y0, e.y1, k) + Math.sin(e.t * 3) * 26, e.z]; }
 
 // Ray tests. o = ray origin, d = unit direction, a = aim assist in screen pixels (widens targets with distance).
@@ -151,7 +104,7 @@ function rayPerson(x, y, z, tilt, k, o, d, tol, out, headY, bodyY0, bodyY1) {
   out.h = th < Infinity ? 2 : 1; return Math.min(th, tb);
 }
 function rayEnemy(e, o, d, a, out) {
-  if (e.state === 'dead') return Infinity;
+  if (e.state === 'dead' || e.state === 'down') return Infinity;      // a falling body does not stop the next round
   if (e.drone) { const q = dronePos(e), tol = a * Math.hypot(q[0] - o[0], q[2] - o[2]) / F3; out.h = 1; return raySphere(o, d, q[0], q[1], q[2], 70 + tol); }
   // cameras sit against walls: they win a near-tie with the wall behind them
   if (e.cam) { const tol = a * (e.z - o[2]) / F3 * .6; out.h = 1; const t = rayBox(o, d, e.x - 14 - tol, e.y - 12 - tol, e.z - 30, e.x + 14 + tol, e.y + 12 + tol, e.z + 10); return t < Infinity ? Math.max(0, t - 90) : t; }

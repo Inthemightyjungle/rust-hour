@@ -70,12 +70,29 @@ const Sfx = (() => {
     } else if (amb === 'night') {
       if (r < .45) for (let i = 0; i < 3; i++) tone('square', 4300, 4300, .025, .012, i * .045, ambG);
       if (Math.random() < .06) tone('sine', 420, 380, .5, .03, 0, ambG);
+    } else if (amb === 'sea') {
+      if (r < .1) noise(1.6, .09, 'lowpass', 800, 220, 0, ambG);
+      if (Math.random() < .05) { const f = 1800 + Math.random() * 600; tone('sine', f, f * .8, .25, .03, 0, ambG); }
     } else if (amb === 'road') {
       if (r < .08) noise(1.2, .05, 'lowpass', 500, 300, 0, ambG);
       if (Math.random() < .05) { const f = 2600 + Math.random() * 800; tone('sine', f, f * 1.3, .08, .04, 0, ambG); tone('sine', f, f * 1.25, .08, .04, .14, ambG); }
     }
   }
   const seqNotes = (fs, gap, type, dur, vol) => fs.forEach((f, i) => tone(type, f, f, dur, vol, i * gap));
+  // steady sounds that run until turned down: an engine (sawtooth plus rumble) and wind (filtered noise)
+  const loops = {};
+  function loopSet(name, v, f) {
+    if (!ac) return;
+    let L = loops[name];
+    if (!L) {
+      const g = ac.createGain(), flt = ac.createBiquadFilter(), src = ac.createBufferSource(); g.gain.value = 0; src.buffer = nbuf; src.loop = true;
+      if (name === 'motor') { const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sawtooth'; o.frequency.value = 42; og.gain.value = .45; o.connect(og); og.connect(flt); o.start(); flt.type = 'lowpass'; flt.frequency.value = 420; L = { o }; }
+      else { flt.type = 'bandpass'; flt.frequency.value = 700; flt.Q.value = .6; L = {}; }
+      src.connect(flt); flt.connect(g); g.connect(out); src.start(); Object.assign(L, { g, flt }); loops[name] = L;
+    }
+    const t = ac.currentTime; L.g.gain.setTargetAtTime(Math.max(0, v), t, .25);
+    if (f) { if (L.o) L.o.frequency.setTargetAtTime(f, t, .3); L.flt.frequency.setTargetAtTime(name === 'motor' ? f * 10 : f, t, .3); }
+  }
   return {
     init,
     get running() { return !!ac && ac.state === 'running'; },
@@ -111,5 +128,20 @@ const Sfx = (() => {
     bad() { seqNotes([392, 330, 262, 196], .16, 'sawtooth', .3, .16); },
     go() { tone('square', 660, 660, .1, .18); tone('square', 990, 990, .25, .2, .11); },
     siren() { tone('sawtooth', 500, 900, .5, .14); tone('sawtooth', 500, 900, .5, .14, .55); },
+    // a shield giving way: a crack, then shards
+    glass() { noise(.08, .6, 'highpass', 2500, 2500); tone('square', 1900, 700, .12, .18); for (let i = 0; i < 6; i++) tone('triangle', 2600 + Math.random() * 2400, 1800, .07, .07, .05 + i * .045); },
+    // the grass bush going up
+    rustle() { noise(.22, .2, 'bandpass', 2400, 1200); noise(.12, .12, 'highpass', 5000, 5000, .08); },
+    hiss(v) { noise(.13, .12 * (v || 1), 'highpass', 3400, 2600); noise(.13, .06 * (v || 1), 'bandpass', 900, 900); },
+    snap() { tone('square', 1600, 400, .1, .25); noise(.06, .35, 'bandpass', 3000, 1500); tone('triangle', 520, 300, .3, .2, .06); },
+    jet() { noise(2.6, .7, 'lowpass', 300, 3000); noise(2.2, .3, 'bandpass', 1800, 500, .5); tone('sawtooth', 160, 70, 2.4, .12); },
+    slowmo() { tone('sine', 320, 45, 1.3, .5); noise(1.1, .25, 'lowpass', 900, 80); },
+    fastmo() { tone('sine', 60, 260, .45, .35); noise(.35, .2, 'bandpass', 300, 2000); },
+    thump() { tone('sine', 90, 50, .08, .22); noise(.06, .12, 'lowpass', 500, 200); },
+    crash() { noise(.6, .8, 'lowpass', 2400, 140); tone('sine', 110, 30, .5, .55); for (let i = 0; i < 5; i++) tone('square', 300 + Math.random() * 900, 120, .1, .08, .05 + i * .07); },
+    ding() { tone('sine', 1320, 1320, .25, .2); tone('sine', 1980, 1980, .3, .12, .07); },
+    horn() { tone('sawtooth', 330, 330, .5, .12); tone('sawtooth', 415, 415, .5, .1); },
+    motor(v, f) { loopSet('motor', v * .3, f); },
+    wind(v, f) { loopSet('wind', v * .35, f); },
   };
 })();

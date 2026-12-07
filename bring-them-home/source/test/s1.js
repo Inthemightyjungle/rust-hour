@@ -2,7 +2,7 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 const fs = require('fs');
 (async () => {
-  const want = (process.argv[2] || 'lobby,brief,1.0,1.1,1.2,2.0,2.1,2.2,3.0,3.1,3.2').split(',');
+  const want = (process.argv[2] || 'lobby,1.0,1.1,1.2,2.0,2.1,2.2,2.3,3.0,4.0').split(',');
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
   const ctx = await b.newContext({ viewport: { width: 1680, height: 720 } });
   await ctx.addInitScript(fs.readFileSync(__dirname + '/mock-peer.js', 'utf8'));
@@ -15,7 +15,7 @@ const fs = require('fs');
     if (w === 'lobby') { await p.evaluate(() => toLobby()); await p.waitForTimeout(2200); }
     else if (w === 'brief') { await p.evaluate(() => startGame()); await p.waitForTimeout(1500); }
     else if (w === 'bossmove' || w === 'hold') {
-      const info = await p.evaluate((w) => { const [s, a] = w === 'hold' ? [2, 0] : [3, 2]; startStage(s); G.area = a; const A = areaNow(); setCam(A.cx, A.cz); G.phase = 'play'; beginArea(); if (G.bus && A.bus) { G.bus.x = A.bus[0]; G.bus.z = A.bus[1]; } G.paused = true; for (let i = 0; i < 120; i++) update(1 / 30);
+      const info = await p.evaluate((w) => { const [s, a] = w === 'hold' ? [2, 0] : [1, 2]; startStage(s); G.area = a; const A = areaNow(); setCam(A.cx, A.cz); G.phase = 'play'; beginArea(); if (G.bus && A.bus) { G.bus.x = A.bus[0]; G.bus.z = A.bus[1]; } G.paused = true; for (let i = 0; i < 120; i++) update(1 / 30);
         if (w === 'hold') startHold(A.hold); else { G.boss.hp = G.boss.max * .6; bossMove(G.boss); }
         for (let i = 0; i < 24; i++) update(1 / 30); return { hold: !!G.hold, boss: G.boss && G.boss.state }; }, w);
       console.log(w, JSON.stringify(info)); await p.evaluate(() => { G.paused = false; }); await p.waitForTimeout(700);
