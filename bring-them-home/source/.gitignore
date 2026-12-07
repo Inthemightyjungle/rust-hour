@@ -1,0 +1,5 @@
+standalone/
+dist/
+shots/
+out/
+node_modules/

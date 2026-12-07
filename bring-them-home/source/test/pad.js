@@ -1,0 +1,31 @@
+// One phone with the screen: the phone shows HOLD FIRE with its countdown, and flashes DON'T SHOOT after a penalty.
+const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const fs = require('fs');
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
+  const ctx = await b.newContext({ viewport: { width: 1050, height: 450 } });
+  await ctx.addInitScript(fs.readFileSync(__dirname + '/mock-peer.js', 'utf8'));
+  await ctx.addInitScript(fs.readFileSync(__dirname + '/mock-mqtt.js', 'utf8'));
+  const errs = [], bad = [], check = (n, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + n + (got !== undefined ? '  ' + JSON.stringify(got) : '')); if (!ok) bad.push(n); };
+  const URL = 'http://localhost:8770/standalone/index.html';
+  const host = await ctx.newPage(); host.on('pageerror', e => errs.push('HOST ' + e.message));
+  await host.addInitScript(() => { try { sessionStorage.setItem('bth.code', 'PADS'); } catch (e) { } });
+  await host.goto(URL); await host.waitForTimeout(900);
+  const pad = await ctx.newPage(); pad.on('pageerror', e => errs.push('PAD ' + e.message));
+  await pad.setViewportSize({ width: 390, height: 760 }); await pad.goto(URL + '#join-pads');
+  await pad.fill('#inName', 'ANNA'); await pad.click('#btnJoin'); await pad.waitForTimeout(2500);
+  await host.bringToFront();
+  await host.evaluate(() => { startStage(2); G.area = 0; const A = areaNow(); setCam(A.cx, A.cz); beginArea(); startHold(A.hold); });
+  await pad.waitForFunction(() => !document.getElementById('holdBox').hidden, null, { timeout: 15000 }).catch(() => { });
+  const hb = await pad.evaluate(() => ({ shown: !document.getElementById('holdBox').hidden, text: document.getElementById('holdBox').textContent.replace(/\s+/g, ' ').trim() }));
+  check('the phone shows HOLD FIRE with a countdown', hb.shown && /HOLD FIRE/.test(hb.text) && /\d/.test(hb.text), hb);
+  await pad.screenshot({ path: __dirname + '/../shots/pad-hold.png' });
+  await host.evaluate(() => { G.hold = null; const pl = G.players[0]; const f = G.friends.find(f => f.type === 'chicken') || G.friends[0]; hitFriend(f, pl, 900, 400); });
+  await pad.waitForFunction(() => /DON.T SHOOT/i.test(document.body.innerText), null, { timeout: 15000 }).catch(() => { });
+  const pen = await pad.evaluate(() => /DON.T SHOOT/i.test(document.body.innerText));
+  check("a penalty flashes DON'T SHOOT on that phone", pen);
+  await pad.screenshot({ path: __dirname + '/../shots/pad-pen.png' });
+  console.log('errors:', errs.length ? errs.join('\n') : 'none');
+  console.log(bad.length ? 'FAILED: ' + bad.join('; ') : 'ALL PASSED');
+  await b.close();
+})();

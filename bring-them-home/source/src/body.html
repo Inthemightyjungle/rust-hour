@@ -1,0 +1,86 @@
+<div id="host" class="view" hidden>
+  <div id="stage">
+    <div id="screen">
+      <canvas id="gl" width="2100" height="900" aria-hidden="true"></canvas>
+      <canvas id="cv" width="2100" height="900" aria-label="Bring Them Home game screen"></canvas>
+      <aside id="lobby">
+        <p class="eyebrow">The immersive experience</p>
+        <h1>BRING <span>THEM HOME</span></h1>
+        <p class="tag">Five hostages are held in a jungle kampung. Your taskforce goes in through the jungle, into the village, and out along the road. Your phones are the rifles.</p>
+        <p class="coin">JOIN THE TASKFORCE · 1 TO 6 PLAYERS</p>
+        <div class="join">
+          <div class="codeBox"><span class="lbl">Room code</span><output id="codeOut">····</output></div>
+          <canvas id="qr" width="328" height="328" hidden aria-label="QR code that opens the gun pad on a phone"></canvas>
+        </div>
+        <ol class="steps">
+          <li id="stepA">Open this page on your phone, signed in to Claude.</li>
+          <li id="stepB">Tap <b>Join</b> and enter the room code.</li>
+          <li id="stepC">Slide to aim and tap <b>FIRE</b>. Slide past the edge of the pad, or hold <b>SHIELD</b>, to block and reload.</li>
+        </ol>
+        <div id="roster" aria-live="polite"></div>
+        <button id="btnAudio" class="primary" type="button" hidden>Sound is off: click here to turn it on</button>
+        <p id="linkNote" class="note"></p>
+        <div class="row">
+          <button id="btnStart" class="primary" type="button">Start mission</button>
+          <button id="btnMouse" type="button" aria-pressed="false">Add mouse player</button>
+        </div>
+        <div class="row small">
+          <label for="selDiff">Difficulty</label>
+          <select id="selDiff"><option value="0">Recruit</option><option value="1" selected>Regular</option><option value="2">Veteran</option></select>
+          <button id="btnToPad" class="link" type="button">Use this device as a gun</button>
+        </div>
+      </aside>
+      <div id="calLayer" aria-hidden="true">
+        <div class="calT" id="calT1" hidden><i></i><span><b></b>SHOOT HERE</span></div>
+        <div class="calT" id="calT2" hidden><i></i><span><b></b>SHOOT HERE</span></div>
+        <div class="calT" id="calT3" hidden><i></i><span><b></b>SHOOT HERE</span></div>
+      </div>
+      <div id="hostBar">
+        <button id="btnCover" type="button" hidden>Hold for shield</button>
+        <button id="btnLobby" type="button" hidden>Quit to lobby</button>
+        <button id="btnSnd" type="button" aria-pressed="true">Sound</button>
+        <button id="btnFull" type="button">Full screen</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="pad" class="view" hidden>
+  <form id="login" autocomplete="off">
+    <p class="eyebrow">Bring Them Home · rifle</p>
+    <h1>JOIN THE <span>TASKFORCE</span></h1>
+    <label for="inName">Callsign</label>
+    <input id="inName" name="callsign" maxlength="10" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="VIPER">
+    <label for="inCode">Room code from the big screen</label>
+    <input id="inCode" name="code" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD">
+    <button id="btnJoin" class="primary" type="submit">Join</button>
+    <p id="loginNote" class="note"></p>
+    <button id="btnToHost" class="link" type="button">Host the game on this screen instead</button>
+  </form>
+  <div id="deck" hidden>
+    <header id="pTop">
+      <span id="pName" class="who"></span>
+      <span id="pLives" class="lives" aria-label="Lives"></span>
+      <span id="pScore" class="score">0</span>
+      <span id="pLink" class="linkTag" hidden></span>
+      <button id="pStart" class="primary" type="button" hidden>Start</button>
+      <button id="pCal" type="button" hidden>Recentre</button>
+      <button id="pFull" type="button" hidden>Calibrate</button>
+      <button id="pMode" type="button" hidden>Aim: pointing</button>
+      <button id="pSens" type="button">Aim speed 2</button>
+      <button id="pSnd" type="button" aria-pressed="true">Sound</button>
+      <button id="pExit" type="button">Leave</button>
+    </header>
+    <div id="aim">
+      <p id="aimHint">Aim pad</p>
+      <div id="aimDot"></div>
+      <p id="aimMsg"></p>
+    </div>
+    <div id="btns">
+      <button id="bFire" type="button"><span class="big" id="fireTxt">FIRE</span><span id="ammoPips" aria-hidden="true"></span><span class="sub" id="fireSub">9 rounds</span></button>
+      <button id="bCover" type="button"><span class="big" id="coverTxt">SHIELD</span><span class="sub" id="coverSub">hold to block and reload</span></button>
+    </div>
+    <div id="pFlash"></div>
+    <div id="holdBox" hidden></div>
+  </div>
+</div>
