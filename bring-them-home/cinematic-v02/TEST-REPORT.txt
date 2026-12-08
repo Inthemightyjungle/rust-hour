@@ -1,0 +1,13 @@
+BRING THEM HOME — Cinematic Build v0.2
+Test environment: Chromium headless / Node
+
+PASS: node --check (embedded JS extracted from HTML)
+PASS: Chromium boot, six embedded images decoded
+PASS: mouse player joined, 9 rounds initial ammo
+PASS: start mission transitions to vote
+PASS: direct stage initialization 1 (jungle), 2 (kampung / sneak), 3 (road / bus), 4 (chase)
+PASS: real Canvas2D texture painting and mock GPU upload: 7 scene worlds, 49 atlas tiles, 45 model entries, 49 rig entries, all 5 bus face/roof textures
+PASS: no uncaught page errors in these tests
+BLOCKED: WebGL context creation (test browser environment)
+NOT TESTED: visual rendering, GPU shader compilation, FPS, full mission playthrough, live multiplayer, motion sensors, projection.
+Note: simulated GPU upload is not a rendering test.
