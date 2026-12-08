@@ -530,7 +530,7 @@ const Modes = (() => {
     const n = nPl(), ps = live().sort((a, b) => a.slot - b.slot);
     G.driver = ps.length >= 2 ? ps[0] : null;
     const plan = [0, 1, 2].map(w => Math.min(6, 2 + (w >= 2 ? 1 : 0) + extraFor(n)));
-    G.ch = { s: 0, v: 1900, x: 0, vx: 0, wheel: 0, curv: 0, curvTo: .6, curvT: 4, k: 0, cz: 0, offT: 0, scrapeT: 0, cars: [], rockets: [], cracks: [], pend: [], stage: 'cars', wave: -1, plan, gap: 2.4, t: 0, killed: 0, rk: [0, 0], boss: null, swarmT: 0, strike: null, n };
+    G.ch = { s: 0, v: 1900, x: 0, vx: 0, wheel: 0, curv: 0, curvTo: .6, curvT: 4, k: 0, cz: 0, offT: 0, scrapeT: 0, cars: [], rockets: [], cracks: [], pend: [], stage: 'cars', wave: -1, plan, gap: 2.4, t: 0, killed: 0, rk: [0, 0], boss: null, swarmT: 0, strike: null, n, obs: [], obsT: 6, obsN: 0, dodged: 0, smashed: 0 };
     const total = plan.reduce((s, v) => s + v, 0) + 3;
     G.unit = A.pool * .5 / (total * 1.5); G.ch.rkVal = A.pool * .15 / (2.5 * (8 + n - 1)); G.ch.share = A.pool * .35;
     G.obj.rk = [0, 0]; G.obj.r0 = G.rescued;
@@ -549,21 +549,22 @@ const Modes = (() => {
     let want;
     if (d && !d.gone && !d.cal && d.downT <= 0 && !d.cover) want = clamp((d.x - .5) * 2.6, -1, 1);
     else if (d) want = ch.wheel;                                                 // hands off for a moment: the bus holds its line
-    else want = clamp(ch.curv * .42 - ch.x / 500 - ch.vx / 1600, -1, 1);         // nobody free to drive: it steers itself
+    else want = autoWheel();                                                    // nobody free to drive: it steers itself, round anything on the road
     ch.wheel += (want - ch.wheel) * Math.min(1, dt * 5);
     ch.vx = ch.wheel * 720 - ch.curv * 300; ch.x += ch.vx * dt;
-    const off = Math.abs(ch.x) > 190;
+    const off = Math.abs(ch.x) > BUS_OFF;
     if (off) { ch.offT += dt; G.shake = Math.max(G.shake, .1); if (ch.offT > .3 && !ch.offSay) { ch.offSay = 1; say('KEEP IT ON THE ROAD!', 1.6); } } else { ch.offT = 0; ch.offSay = 0; }
     ch.scrapeT = Math.max(0, ch.scrapeT - dt);
-    if (Math.abs(ch.x) > 470) { ch.x = Math.sign(ch.x) * 470; ch.vx = 0; if (ch.scrapeT <= 0) { ch.scrapeT = 1.6; G.shake = .7; Sfx.crash(); if (d) penalty(d, 40, VW / 2, VH * .55, 'OFF THE ROAD'); } }
+    if (Math.abs(ch.x) > BUS_MAX) { ch.x = Math.sign(ch.x) * BUS_MAX; ch.vx = 0; if (ch.scrapeT <= 0) { ch.scrapeT = 1.6; G.shake = .7; Sfx.crash(); if (d) penalty(d, 40, VW / 2, VH * .55, 'OFF THE ROAD'); } }
     ch.v += ((off ? 1350 : 1900) - ch.v) * Math.min(1, dt * .9); ch.s += ch.v * dt;
     ch.curvT -= dt; if (ch.curvT <= 0) { ch.curvTo = pick([-1, -.7, -.4, 0, .4, .7, 1]); ch.curvT = rnd(3, 6); }
     ch.curv += (ch.curvTo - ch.curv) * Math.min(1, dt * .45);
   }
   function addCar(type, behind, slot) {
-    const ch = G.ch, T = CAR[type], tx = slot ? slot[0] : pick([-430, 430]), ts = slot ? slot[1] : rnd(700, 1500);
-    const c = { type, s: ch.s + (behind ? -1000 : rnd(4200, 5200)), x: behind ? tx : tx * .5, tx, ts, v: ch.v + (behind ? 600 : -500), hp: T.hp + (ch.n > 3 ? 2 : 0), state: 'come', t: 0, ph: rnd(TAU), gunmen: [], flash: 0, rx: 0, rz: 0, y: 0, vy: 0 };
+    const ch = G.ch, T = CAR[type], tx = slot ? slot[0] : pick([-LANE, LANE]), ts = slot ? slot[1] : rnd(700, 1500);
+    const c = { type, s: ch.s + (behind ? -1000 : rnd(4200, 5200)), x: behind ? tx : tx * .6, tx, ts, v: ch.v + (behind ? 600 : -500), hp: T.hp + (ch.n > 3 ? 2 : 0), state: 'come', t: 0, ph: rnd(TAU), gunmen: [], flash: 0, rx: 0, rz: 0, y: 0, vy: 0 };
     c.max = c.hp; ch.cars.push(c);
+    for (const o of ch.obs) if (!o.hit && !behind && o.at - c.s < 2600 && o.at - c.s > -300) c.x = gapX(o, c.x, 110);      // never appear in front of something on the road
     for (let i = 0; i < T.gun; i++) { const e = foe('g', 0, 0, { w: .35, lock: 1.65, first: [1.2, 2.2], again: [1.9, 2.7] }); e.car = c; e.seat = i; e.vis = 0; e.state = 'wait'; c.gunmen.push(e); }
     placeGunmen(c); return c;
   }
@@ -584,9 +585,24 @@ const Modes = (() => {
       const want = c.ts + Math.sin(c.t * .5 + c.ph) * (c.boss ? 260 : 160);
       c.v = ch.v + clamp((want - rel) * 1.4, -900, c.state === 'come' && rel < 0 ? 1100 : 700);
       if (c.state === 'come' && Math.abs(want - rel) < 140) c.state = 'pace';
-      const tx = c.tx + Math.sin(c.t * .8 + c.ph) * (c.boss ? 220 : 60);
-      c.x += (tx - c.x) * Math.min(1, dt * 1.2);
-      if (Math.abs(c.x - ch.x) < 240 && rel > -760 && rel < 720) { c.x = ch.x + (Math.sign(c.x - ch.x) || 1) * 240; if (!(c.bumpT > 0)) { c.bumpT = 1.2; G.shake = Math.max(G.shake, .35); Sfx.thunk(); } }
+      let tx = c.tx + Math.sin(c.t * .8 + c.ph) * (c.boss ? 220 : 60), k = 1.2, brake = 0;
+      // swerve round anything on the road ahead. A car level with the bus whose way round is where the bus is going
+      // brakes and drops in behind it instead; one that still cannot get round crashes into it.
+      for (const o of ch.obs) {
+        if (o.hit) continue; const d = o.at - c.s, hw = c.type === 'tech' ? 115 : 105; if (d < -260 || d > 1600) continue;
+        const over = x => x + hw + 15 > o.x0 && x - hw - 15 < o.x1;
+        if (over(c.x) || over(tx)) {
+          if (Math.abs(d) < 70 && !c.boss && c.x + hw > o.x0 && c.x - hw < o.x1) { crashCar(c, o); break; }
+          let g = gapX(o, c.x, hw);
+          if (!c.boss && rel > -150 && rel < 950 && Math.abs(g - ch.x) < 250) { const g2 = gapX(o, -g, hw); if (Math.abs(g2 - g) > 300 && Math.abs(g2 - ch.x) >= 250) g = g2; else brake = 1; }
+          tx = g; k = 3.2;
+        }
+      }
+      if (c.state === 'dead') { c.s += c.v * dt; placeGunmen(c); return; }
+      if (brake) c.v = Math.min(c.v, ch.v - 900);
+      c.x += (tx - c.x) * Math.min(1, dt * k);
+      // keep clear of the bus, but only where the team can see; behind the driver's seat a car may slip past
+      if (Math.abs(c.x - ch.x) < 240 && rel > -150 && rel < 720) { c.x = clamp(ch.x + (Math.sign(c.x - ch.x) || 1) * 240, -CH_ROAD - 120, CH_ROAD + 120); if (!(c.bumpT > 0)) { c.bumpT = 1.2; G.shake = Math.max(G.shake, .35); Sfx.thunk(); } }
       c.bumpT = Math.max(0, (c.bumpT || 0) - dt);
       if (c.gunmen.length && c.gunmen.every(e => e.state === 'down' || e.state === 'dead')) { c.state = 'leave'; ch.killed++; const [x, z] = carPos(c), q = Cam.project(x, 260, z); if (q[2] > 0) pop('CAR STOPPED', q[0], q[1] - 30, C.ok, 26); }
       if (rel > 350 && ch.stage !== 'strike') for (const e of c.gunmen) if (e.state === 'wait') { e.state = 'in'; e.vis = 0; }
@@ -602,8 +618,8 @@ const Modes = (() => {
     if (was !== 'leave' && !c.boss) G.ch.killed++;
   }
   function chaseWave() {
-    const ch = G.ch, n = ch.plan[ch.wave], slots = [[-430, 820], [430, 900], [-430, 1450], [430, 1550], [-180, 2000], [180, 2200]].sort(() => Math.random() - .5);
-    for (let i = 0; i < n; i++) { const s = slots[i], behind = Math.abs(s[0]) > 300 && Math.random() < .65, type = ch.wave === 0 ? 'sedan' : i % 2 ? 'pickup' : 'sedan'; ch.pend.push({ d: i * .8, f: () => addCar(type, behind, s) }); }
+    const ch = G.ch, n = ch.plan[ch.wave], slots = [[-LANE, 820], [LANE, 900], [-LANE, 1450], [LANE, 1550], [-140, 2000], [140, 2200]].sort(() => Math.random() - .5);
+    for (let i = 0; i < n; i++) { const s = slots[i], behind = Math.abs(s[0]) > 250 && Math.random() < .65, type = ch.wave === 0 ? 'sedan' : i % 2 ? 'pickup' : 'sedan'; ch.pend.push({ d: i * .8, f: () => addCar(type, behind, s) }); }
     if (ch.wave === 0) say('CARS COMING UP ON BOTH SIDES!', 2.2); else say(pick(['MORE CARS!', 'TRUCK WITH GUNMEN!', 'HERE THEY COME!']), 1.8);
   }
   function startChaseBoss() {
@@ -672,7 +688,7 @@ const Modes = (() => {
     G.bt = null; ch.rockets = []; carDown(b.car, null);
     banner('LEADER DOWN!', '', C.ok, 2, true); Sfx.good();
     ch.stage = 'swarm'; ch.swarmT = 0;
-    for (let i = 0; i < 6 + ch.n; i++) { const s = [pick([-430, 430, -200, 200]), rnd(700, 2200)]; ch.pend.push({ d: .9 + i * .32, f: () => addCar(i % 2 ? 'pickup' : 'sedan', Math.abs(s[0]) > 300 && i % 3 !== 0, s) }); }
+    for (let i = 0; i < 6 + ch.n; i++) { const s = [pick([-LANE, LANE, -150, 150]), rnd(700, 2200)]; ch.pend.push({ d: .9 + i * .32, f: () => addCar(i % 2 ? 'pickup' : 'sedan', Math.abs(s[0]) > 250 && i % 3 !== 0, s) }); }
   }
   function startStrike() {
     const ch = G.ch, air = G.route !== 'sea'; ch.stage = 'strike'; ch.strike = { t: 0, air, craft: [] };
@@ -696,6 +712,60 @@ const Modes = (() => {
     if (S.air && !S.j && S.t > .3) { S.j = 1; Sfx.jet(); }
     if (!S.air) { S.th = (S.th || 0) - dt; if (S.th <= 0) { S.th = .085; Sfx.thump(); } }
   }
+  // ---------- things blocking the road: a fallen tree, a rock slide, a hostile roadblock ----------
+  // Each covers part of the road (x0..x1, before the bend). The bus must steer round it: hitting one hurts everyone.
+  const LANE = 330, BUS_HW = 125, BUS_OFF = CH_ROAD - 130, BUS_MAX = CH_ROAD + 160;
+  const OBS = {
+    tree: { name: 'FALLEN TREE', span: s => [s * 640, -s * 40], say: s => 'TREE DOWN ACROSS THE ' + (s < 0 ? 'LEFT!' : 'RIGHT!') },
+    rocks: { name: 'ROCK SLIDE', span: () => [-190, 190], say: () => 'ROCKS IN THE MIDDLE! GO ROUND!' },
+    block: { name: 'ROADBLOCK', span: s => [s * 130, s * 600], say: s => 'ROADBLOCK IN THE ' + (s < 0 ? 'LEFT' : 'RIGHT') + ' LANE!' },
+  };
+  // the nearest place a vehicle of half-width hw can be to clear obstacle o
+  function gapX(o, x, hw) {
+    const L = -CH_ROAD - 40, R = CH_ROAD + 40, l = [L + hw, o.x0 - hw - 10], r = [o.x1 + hw + 10, R - hw];
+    const okL = l[0] <= l[1], okR = r[0] <= r[1];
+    if (okL && (!okR || Math.abs(x - clamp(x, l[0], l[1])) <= Math.abs(x - clamp(x, r[0], r[1])))) return clamp(x, l[0], l[1]) === x ? x : (l[0] + l[1]) / 2;
+    return clamp(x, r[0], r[1]) === x ? x : (r[0] + r[1]) / 2;
+  }
+  const nextObs = () => G.ch.obs.filter(o => !o.done && o.at - G.ch.s < 4200).sort((a, b) => a.at - b.at)[0];
+  // where the bus should be: clear of the next obstacle, otherwise the middle of the road
+  function safeX() { const o = nextObs(); return o ? gapX(o, G.ch.x, BUS_HW + 20) : 0; }
+  function autoWheel() { const ch = G.ch; return clamp(ch.curv * .42 - (ch.x - safeX()) / 420 - ch.vx / 1600, -1, 1); }
+  function addObstacle() {
+    const ch = G.ch, order = ['tree', 'rocks', 'block'], k = ch.obsN < 3 ? order[ch.obsN] : pick(order), s = pick([-1, 1]), [a, b] = OBS[k].span(s);
+    ch.obs.push({ k, s, at: ch.s + 4700, x0: Math.min(a, b), x1: Math.max(a, b), done: 0, hit: 0, ht: 0, spin: rnd(-1, 1) });
+    ch.obsN++; say(OBS[k].say(s), 2); Sfx.beep();
+  }
+  function obstacleStep(dt) {
+    const ch = G.ch, b = ch.boss;
+    ch.obsT -= dt;
+    if (ch.obsT <= 0 && (ch.stage === 'cars' || ch.stage === 'boss') && G.phase === 'play' && !G.bt && !(b && ['aim', 'sweep', 'rpg'].includes(b.state)) && !ch.obs.some(o => !o.done)) { addObstacle(); ch.obsT = rnd(6.5, 9); }
+    for (const o of ch.obs) {
+      if (o.hit) o.ht += dt;
+      if (o.done) continue;
+      if (o.at - ch.s < 170) {        // it reaches the front of the bus
+        o.done = 1;
+        if (ch.x + BUS_HW > o.x0 && ch.x - BUS_HW < o.x1) obstacleHit(o);
+        else { ch.dodged++; const d = G.driver; if (d) award(d, 40, VW / 2, VH * .5, 'DODGED ', C.ok, 28); else pop('DODGED', VW / 2, VH * .5, C.ok, 28); }
+      }
+    }
+    ch.obs = ch.obs.filter(o => o.at - ch.s > -1600);
+  }
+  function obsPos(o) { const z = G.ch.cz + (o.at - G.ch.s); return [(o.x0 + o.x1) / 2 + bendX(z), z]; }
+  function obstacleHit(o) {
+    const ch = G.ch, d = G.driver; o.hit = 1; ch.smashed++;
+    for (const pl of G.players) if (!pl.gone && !pl.cal) damage(pl);
+    const [, z] = obsPos(o), cols = o.k === 'tree' ? ['#5a4632', '#3e5a26', '#4e6e2e'] : o.k === 'rocks' ? ['#6e6a62', '#5e5a52', '#4e4a44'] : ['#a33c2e', '#e8e2d0', '#2f5f8f', '#8a7a52'];
+    wreck(clamp(ch.x, o.x0, o.x1) + bendX(z), 120, z, 2.2, cols, 16);
+    crack(VW / 2 + rnd(-260, 260), rnd(300, 520), true); crack(VW / 2 + rnd(-420, 420), rnd(260, 600));
+    ch.v = Math.max(900, ch.v - 900); G.shake = 1.1; G.white = Math.max(G.white, .35); Sfx.crash(); Sfx.boom();
+    if (d) penalty(d, 60, VW / 2, VH * .5, 'HIT THE ' + OBS[o.k].name + '!'); else pop('HIT THE ' + OBS[o.k].name + '!', VW / 2, VH * .5, C.danger, 34);
+    pop('EVERYONE TAKES A HIT', VW / 2, VH * .5 + 50, C.danger, 26); say(pick(['HOLD ON!', 'WHO TAUGHT YOU TO DRIVE?!', 'EYES ON THE ROAD!']), 1.6);
+  }
+  function crashCar(c, o) {
+    carDown(c, null); c.vxd = (Math.sign(c.x - (o.x0 + o.x1) / 2) || 1) * 520; c.v = Math.min(c.v, G.ch.v - 800);
+    const [x, z] = carPos(c), q = Cam.project(x, 260, z); if (q[2] > 0) pop('CRASHED!', q[0], q[1] - 30, C.ok, 28);
+  }
   function chaseStep(dt) {
     const ch = G.ch; ch.t += dt;
     drive(dt); chaseCam();
@@ -707,6 +777,7 @@ const Modes = (() => {
     ch.rockets = ch.rockets.filter(r => !r.dead);
     const b = ch.boss; if (b && b.state === 'rpg' && !ch.rockets.length) { b.state = 'idle'; b.t = 0; b.next = 'sweep'; b.wait = rnd(2.2, 3) * DIFF[G.diff].lock; if (G.bt) G.bt.dur = Math.min(G.bt.dur, G.bt.t + .35); }
     for (const k of ch.cracks) k.t += dt; ch.cracks = ch.cracks.filter(k => k.t < 24);
+    obstacleStep(dt);
     if (ch.strike) strikeStep(dt);
     ch.snd = (ch.snd || 0) - dt; if (ch.snd <= 0) { ch.snd = .3; Sfx.motor(.9, 46 + ch.v / 110); }
   }
@@ -752,7 +823,7 @@ const Modes = (() => {
 
   // ---------- what update() and the shooting code call ----------
   return {
-    startVote, startTrain, GATE_X, startInsert, startBrief, startBoard, startRescue, BRIEF, VOTE, TRAIN, skipTrain() { if (G.tr) endTrain(); }, voteRect, eyeCovers, rocketPos, carPos, bendX, CAR, bossP, bossMuzzle, mixLight,
+    startVote, startTrain, GATE_X, OBS, safeX, nextObs, obsPos, BUS_OFF: CH_ROAD - 130, BUS_MAX: CH_ROAD + 160, startInsert, startBrief, startBoard, startRescue, BRIEF, VOTE, TRAIN, skipTrain() { if (G.tr) endTrain(); }, voteRect, eyeCovers, rocketPos, carPos, bendX, CAR, bossP, bossMuzzle, mixLight,
     // the mode a phone should show
     md() {
       if (G.phase === 'vote') return 'vote';

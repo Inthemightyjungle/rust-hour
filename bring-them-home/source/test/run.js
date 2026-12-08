@@ -58,7 +58,7 @@ const fs = require('fs');
         if (G.sn && !G.sn.alarm && G.phase === 'play') want = disc ? (G.sn.seen || G.sn.eyes.some(e => Modes.eyeCovers(e, G.cam.x, G.cam.z, e.a + e.av * .3))) : Math.random() < .3;
         if (want && !pl.cover) pl.ammo = 9; pl.cover = want;
         if (G.tor && G.phase === 'play') { const pts = G.tor.pts.filter(q => !q.cut), q = pts[pls.indexOf(pl) % Math.max(1, pts.length)]; pl.th = !!q; if (q) { const s = Cam.project(q.x, q.y, q.z); pl.tx = pl.x = s[0] / VW; pl.ty = pl.y = s[1] / VH; } continue; } else pl.th = false;
-        if (ch && pl === G.driver) { pl.tx = clamp(.5 + ch.curv * .16 - ch.x / 1200 + (Math.random() - .5) * .04, 0, 1); if (!G.bt) continue; }
+        if (ch && pl === G.driver) { const sx = disc ? Modes.safeX() : 0, w = clamp(ch.curv * .42 - (ch.x - sx) / 420 - ch.vx / 1600, -1, 1); pl.tx = pl.x = clamp(.5 + w / 2.6 + (Math.random() - .5) * .02, 0, 1); if (!G.bt) continue; }
         pl.next -= dt;
         if (pl.next > 0 || pl.cover || pl.downT > 0 || G.phase !== 'play') continue;
         if (disc && G.hold && !G.hold.alert) continue;
@@ -93,6 +93,7 @@ const fs = require('fs');
         if (G.nades.length < nn) stat.nades++;
       }
       if (window.__dbg && step % 600 === 0 && G.esc) out.push('ESC t' + sim.toFixed(0) + ' ' + JSON.stringify({ w: G.esc.wave, pend: G.esc.pend.length, run: !!G.esc.run, gap: +G.esc.gap.toFixed(2), cz: Math.round(G.cam.z) }) + ' | ' + G.enemies.map(e => (e.kind || '?') + ':' + e.state + (e.fr ? '@' + Math.round(e.fr.x) + ',' + Math.round(e.fr.z - G.cam.z) : '')).join(' ') + ' | vis ' + G.enemies.map(e => e.vis.toFixed(2) + (e.K.civ ? 'C' : '') + (e.cam ? 'K' : '')).join(',') + ' bt ' + !!G.bt + ' ts ' + G.ts.toFixed(2) + ' | pls ' + pls.map(p => p.cover + '/' + p.downT.toFixed(1) + '/' + p.ammo + '/' + p.next.toFixed(1)).join(' '));
+      if (G.ch) stat.road = [G.ch.obsN, G.ch.dodged, G.ch.smashed];
       const wasBoss = G.boss && G.boss.state;
       update(dt); Cam.set(G.cam);      // the page draws (and so places the camera) every frame; this loop has to do it itself
       if (G.boss && G.boss.state === 'sniped' && wasBoss !== 'sniped') stat.sniped++;
@@ -108,7 +109,7 @@ const fs = require('fs');
       if (G.phase === 'play' && G.st.areas[G.area].mode === 'breach' && G.bt) stat.bt = (stat.bt || 0) + 1;
     }
     const R = G.results || {};
-    out.push('RESULT ' + JSON.stringify({ route: G.route, rescued: G.rescued, detects: G.detects, rockets: G.obj && G.obj.rk, score: R.score, pct: R.pct && +R.pct.toFixed(1), grade: R.grade, acc: R.acc && +R.acc.toFixed(2), hvt: R.hvt, hostHits: R.hostHits, rank: R.rank, best: R.best, players: pls.map(p => [p.score, p.kills, p.shots ? Math.round(p.hits / p.shots * 100) : 0]) }));
+    out.push('RESULT ' + JSON.stringify({ road: G.ch ? [G.ch.obsN, G.ch.dodged, G.ch.smashed] : (stat.road || null), route: G.route, rescued: G.rescued, detects: G.detects, rockets: G.obj && G.obj.rk, score: R.score, pct: R.pct && +R.pct.toFixed(1), grade: R.grade, acc: R.acc && +R.acc.toFixed(2), hvt: R.hvt, hostHits: R.hostHits, rank: R.rank, best: R.best, players: pls.map(p => [p.score, p.kills, p.shots ? Math.round(p.hits / p.shots * 100) : 0]) }));
     out.push('STATS ' + JSON.stringify(stat));
 
     return out;

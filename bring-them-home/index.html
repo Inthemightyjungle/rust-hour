@@ -2070,6 +2070,7 @@ Object.assign(THEMES, {
 
 // ---------- the sets ----------
 const CHASE_L = 6000;          // the getaway road repeats every 60 m
+const CH_ROAD = 560, CH_VERGE = 1250;     // half the width of the road, and where the jungle starts
 Object.assign(SETS, {
   // inside the C-130's hold, and the jungle 60 m below the open ramp
   c130(st, R) {
@@ -2113,19 +2114,20 @@ Object.assign(SETS, {
     });
     for (const [x, z, s] of [[-1600, 300, 150], [-1900, 520, 110], [2400, 200, 170], [2750, 380, 120], [-700, -120, 70]]) rock(R, x, z, s);
   },
-  // a 60 m loop of jungle road, drawn end to end as the bus drives
+  // a 60 m loop of jungle road, drawn end to end as the bus drives: two lanes of red earth (CH_ROAD each side of the
+  // middle), grass verges to CH_VERGE, then jungle
   chase(st, R) {
     const op = W_.op, L = CHASE_L, lat = T('laterite'), vg = T('verge'), lit = T('litter');
     for (let z = 0; z < L; z += 1000) {
-      op.quad([-300, .6, z], [300, .6, z], [300, .6, z + 1000], [-300, .6, z + 1000], UPN, WHT, lat);
-      for (const s of [-1, 1]) { const a = s * 300, b = s * 1000; op.quad([Math.min(a, b), 0, z], [Math.max(a, b), 0, z], [Math.max(a, b), 0, z + 1000], [Math.min(a, b), 0, z + 1000], UPN, tint(R, .85, 1), vg); }
-      for (let x = -6000; x < -1000; x += 1000) op.quad([x, 0, z], [x + 1000, 0, z], [x + 1000, 0, z + 1000], [x, 0, z + 1000], UPN, tint(R, .8, 1), lit);
-      for (let x = 1000; x < 6000; x += 1000) op.quad([x, 0, z], [x + 1000, 0, z], [x + 1000, 0, z + 1000], [x, 0, z + 1000], UPN, tint(R, .8, 1), lit);
+      for (const x of [-CH_ROAD, 0]) op.quad([x, .6, z], [x + CH_ROAD, .6, z], [x + CH_ROAD, .6, z + 1000], [x, .6, z + 1000], UPN, WHT, lat);
+      for (const s of [-1, 1]) { const a = s * CH_ROAD, b = s * CH_VERGE; op.quad([Math.min(a, b), 0, z], [Math.max(a, b), 0, z], [Math.max(a, b), 0, z + 1000], [Math.min(a, b), 0, z + 1000], UPN, tint(R, .85, 1), vg); }
+      for (let x = -6000 - CH_VERGE + 1000; x < -CH_VERGE; x += 1000) op.quad([x, 0, z], [x + 1000, 0, z], [x + 1000, 0, z + 1000], [x, 0, z + 1000], UPN, tint(R, .8, 1), lit);
+      for (let x = CH_VERGE; x < 6000 + CH_VERGE - 1000; x += 1000) op.quad([x, 0, z], [x + 1000, 0, z], [x + 1000, 0, z + 1000], [x, 0, z + 1000], UPN, tint(R, .8, 1), lit);
     }
-    for (let z = 0; z < L; z += 260) for (const s of [-1, 1]) W_.dc.quad([s * 120 - 20, 1, z], [s * 120 + 20, 1, z], [s * 120 + 20, 1, z + 200], [s * 120 - 20, 1, z + 200], UPN, [0, 0, 0, 1], AT('blob'));     // tyre ruts
-    for (let z = 300; z < L; z += 1500) { op.box(-460, 0, z, -444, 760, z + 16, col3('#4a3a2a')); op.box(-520, 700, z + 2, -380, 712, z + 14, col3('#3a2e22')); op.seg([-500, 704, z + 8], [-500, 704, z + 1508], 1.5, 1.5, 3, col3('#1a1a1a')); op.seg([-400, 704, z + 8], [-400, 704, z + 1508], 1.5, 1.5, 3, col3('#1a1a1a')); }
+    for (let z = 0; z < L; z += 260) for (const rx of [-400, -150, 150, 400]) W_.dc.quad([rx - 20, 1, z], [rx + 20, 1, z], [rx + 20, 1, z + 200], [rx - 20, 1, z + 200], UPN, [0, 0, 0, 1], AT('blob'));     // tyre ruts, two lanes
+    const px = -CH_VERGE + 120; for (let z = 300; z < L; z += 1500) { op.box(px - 8, 0, z, px + 8, 760, z + 16, col3('#4a3a2a')); op.box(px - 60, 700, z + 2, px + 80, 712, z + 14, col3('#3a2e22')); op.seg([px - 40, 704, z + 8], [px - 40, 704, z + 1508], 1.5, 1.5, 3, col3('#1a1a1a')); op.seg([px + 60, 704, z + 8], [px + 60, 704, z + 1508], 1.5, 1.5, 3, col3('#1a1a1a')); }
     scatter(R, -3400, 3400, 0, L, 340, (x, z) => {
-      const d = Math.abs(x); if (d < 560) return; const q = R(), lod = d < 1800 ? 0 : d < 3200 ? 1 : 2;
+      const d = Math.abs(x); if (d < CH_VERGE + 60) return; const q = R(), lod = d < 1800 ? 0 : d < 3200 ? 1 : 2;
       if (q < .18) { if (lod < 2 || R() < .5) bigTree(R, x, z, 28 + R() * 30, 1100 + R() * 600, false, Math.max(1, lod)); }
       else if (q < .36) { if (d < 2600) smallTree(R, x, z, lod); }
       else if (q < .48) { if (d < 2800) palm(R, x, z, 720 + R() * 300, 0, lod); }
@@ -2186,6 +2188,21 @@ function buildSceneModels() {
   Models.ship = up(sh);
   // the bus seen from inside (camera space: x right, y up, z forward); the camera sits at the front, left of the driver
   Models.busInt = up(busInteriorMesh());
+  // things blocking the getaway road. Each is built from x = 0 outward along +x; the game mirrors it for the other side.
+  const ft = new MB(), bark = col3('#5a4632'), leaf = [col3('#3e5a26'), col3('#4e6e2e'), col3('#2f4a1e')];
+  ft.cylX(0, 660, 56, 0, 54, 12, bark, col3('#b08a5a'));                       // the trunk, lying across the road
+  ft.ball(-10, 60, 0, 70, 80, 90, 8, 5, col3('#4a3a2a'));                       // the torn-up root ball at the roadside
+  for (const [x, y, z, r] of [[420, 90, -60, 26], [520, 70, 70, 22], [600, 120, -20, 24]]) ft.seg([x, 50, 0], [x + 70, y + 60, z * 2], r * .4, r * .25, 6, bark);
+  for (let i = 0; i < 5; i++) { const x = 560 + (i % 3) * 60, y = 100 + (i % 2) * 60, z = ((i * 71) % 240) - 120; ft.ball(x, y, z, 75, 60, 80, 8, 5, leaf[i % 3]); }
+  Models.fallenTree = up(ft);
+  const rp = new MB(); for (const [x, z, s, k] of [[-120, -30, 70, 0], [-40, 40, 95, 1], [60, -20, 110, 2], [140, 50, 75, 0], [0, -90, 60, 1], [-160, 60, 55, 2]]) { rp.ball(x, s * .55, z, s, s * .75, s * .85, 9, 6, col3(['#6e6a62', '#5e5a52', '#7a7468'][k])); rp.ball(x + s * .3, s * .3, z + s * .4, s * .45, s * .3, s * .4, 7, 4, col3('#4e4a44')); }
+  Models.rockPile = up(rp);
+  const rb = new MB(), drum = ['#a33c2e', '#2f5f8f', '#a33c2e', '#4a5a32'];
+  for (let i = 0; i < 4; i++) { const cx = 40 + i * 70, cz = i % 2 ? 40 : -30; rb.cyl(cx, 0, 120, cz, 32, 32, 12, col3(drum[i]), col3(drum[i], 0, .7)); rb.cyl(cx, 40, 46, cz, 34, 34, 12, col3(drum[i], 0, .5)); rb.cyl(cx, 84, 90, cz, 34, 34, 12, col3(drum[i], 0, .5)); }
+  for (const x of [320, 470]) { rb.box(x - 8, 0, -30, x + 8, 110, -18, col3('#3a2e22')); rb.box(x - 8, 0, 18, x + 8, 110, 30, col3('#3a2e22')); }
+  for (let i = 0; i < 6; i++) rb.box(290 + i * 33, 110, -8, 290 + (i + 1) * 33, 140, 8, col3(i % 2 ? '#e8e2d0' : '#c4261b'));      // a red and white barrier plank
+  rb.box(-10, 0, 60, 300, 70, 120, WHT, { front: T('sandbags'), side: col3('#8a7a52'), top: col3('#a0905e') });
+  Models.roadblock = up(rb);
   const wh = new MB(), wd = col3('#161616'); for (let i = 0; i < 16; i++) { const a0 = i / 16 * TAU, a1 = (i + 1) / 16 * TAU, P = a => [Math.cos(a) * 30, Math.sin(a) * 30, 0]; wh.seg(P(a0), P(a1), 3.2, 3.2, 4, wd); }
   wh.seg([-28, 0, 0], [28, 0, 0], 2.6, 2.6, 4, wd); wh.seg([0, 0, 0], [0, -28, 0], 2.6, 2.6, 4, wd); wh.ball(0, 0, 0, 7, 7, 4, 8, 4, col3('#2a2a2a')); Models.busWheel = up(wh);
   const glass = new MB(); glass.quad([-140, -50, 246], [140, -50, 246], [140, 60, 250], [-140, 60, 250], [0, 0, -1], col3('#a8c8d0')); Models.busGlass = up(glass);
@@ -3575,7 +3592,7 @@ const Modes = (() => {
     const n = nPl(), ps = live().sort((a, b) => a.slot - b.slot);
     G.driver = ps.length >= 2 ? ps[0] : null;
     const plan = [0, 1, 2].map(w => Math.min(6, 2 + (w >= 2 ? 1 : 0) + extraFor(n)));
-    G.ch = { s: 0, v: 1900, x: 0, vx: 0, wheel: 0, curv: 0, curvTo: .6, curvT: 4, k: 0, cz: 0, offT: 0, scrapeT: 0, cars: [], rockets: [], cracks: [], pend: [], stage: 'cars', wave: -1, plan, gap: 2.4, t: 0, killed: 0, rk: [0, 0], boss: null, swarmT: 0, strike: null, n };
+    G.ch = { s: 0, v: 1900, x: 0, vx: 0, wheel: 0, curv: 0, curvTo: .6, curvT: 4, k: 0, cz: 0, offT: 0, scrapeT: 0, cars: [], rockets: [], cracks: [], pend: [], stage: 'cars', wave: -1, plan, gap: 2.4, t: 0, killed: 0, rk: [0, 0], boss: null, swarmT: 0, strike: null, n, obs: [], obsT: 6, obsN: 0, dodged: 0, smashed: 0 };
     const total = plan.reduce((s, v) => s + v, 0) + 3;
     G.unit = A.pool * .5 / (total * 1.5); G.ch.rkVal = A.pool * .15 / (2.5 * (8 + n - 1)); G.ch.share = A.pool * .35;
     G.obj.rk = [0, 0]; G.obj.r0 = G.rescued;
@@ -3594,21 +3611,22 @@ const Modes = (() => {
     let want;
     if (d && !d.gone && !d.cal && d.downT <= 0 && !d.cover) want = clamp((d.x - .5) * 2.6, -1, 1);
     else if (d) want = ch.wheel;                                                 // hands off for a moment: the bus holds its line
-    else want = clamp(ch.curv * .42 - ch.x / 500 - ch.vx / 1600, -1, 1);         // nobody free to drive: it steers itself
+    else want = autoWheel();                                                    // nobody free to drive: it steers itself, round anything on the road
     ch.wheel += (want - ch.wheel) * Math.min(1, dt * 5);
     ch.vx = ch.wheel * 720 - ch.curv * 300; ch.x += ch.vx * dt;
-    const off = Math.abs(ch.x) > 190;
+    const off = Math.abs(ch.x) > BUS_OFF;
     if (off) { ch.offT += dt; G.shake = Math.max(G.shake, .1); if (ch.offT > .3 && !ch.offSay) { ch.offSay = 1; say('KEEP IT ON THE ROAD!', 1.6); } } else { ch.offT = 0; ch.offSay = 0; }
     ch.scrapeT = Math.max(0, ch.scrapeT - dt);
-    if (Math.abs(ch.x) > 470) { ch.x = Math.sign(ch.x) * 470; ch.vx = 0; if (ch.scrapeT <= 0) { ch.scrapeT = 1.6; G.shake = .7; Sfx.crash(); if (d) penalty(d, 40, VW / 2, VH * .55, 'OFF THE ROAD'); } }
+    if (Math.abs(ch.x) > BUS_MAX) { ch.x = Math.sign(ch.x) * BUS_MAX; ch.vx = 0; if (ch.scrapeT <= 0) { ch.scrapeT = 1.6; G.shake = .7; Sfx.crash(); if (d) penalty(d, 40, VW / 2, VH * .55, 'OFF THE ROAD'); } }
     ch.v += ((off ? 1350 : 1900) - ch.v) * Math.min(1, dt * .9); ch.s += ch.v * dt;
     ch.curvT -= dt; if (ch.curvT <= 0) { ch.curvTo = pick([-1, -.7, -.4, 0, .4, .7, 1]); ch.curvT = rnd(3, 6); }
     ch.curv += (ch.curvTo - ch.curv) * Math.min(1, dt * .45);
   }
   function addCar(type, behind, slot) {
-    const ch = G.ch, T = CAR[type], tx = slot ? slot[0] : pick([-430, 430]), ts = slot ? slot[1] : rnd(700, 1500);
-    const c = { type, s: ch.s + (behind ? -1000 : rnd(4200, 5200)), x: behind ? tx : tx * .5, tx, ts, v: ch.v + (behind ? 600 : -500), hp: T.hp + (ch.n > 3 ? 2 : 0), state: 'come', t: 0, ph: rnd(TAU), gunmen: [], flash: 0, rx: 0, rz: 0, y: 0, vy: 0 };
+    const ch = G.ch, T = CAR[type], tx = slot ? slot[0] : pick([-LANE, LANE]), ts = slot ? slot[1] : rnd(700, 1500);
+    const c = { type, s: ch.s + (behind ? -1000 : rnd(4200, 5200)), x: behind ? tx : tx * .6, tx, ts, v: ch.v + (behind ? 600 : -500), hp: T.hp + (ch.n > 3 ? 2 : 0), state: 'come', t: 0, ph: rnd(TAU), gunmen: [], flash: 0, rx: 0, rz: 0, y: 0, vy: 0 };
     c.max = c.hp; ch.cars.push(c);
+    for (const o of ch.obs) if (!o.hit && !behind && o.at - c.s < 2600 && o.at - c.s > -300) c.x = gapX(o, c.x, 110);      // never appear in front of something on the road
     for (let i = 0; i < T.gun; i++) { const e = foe('g', 0, 0, { w: .35, lock: 1.65, first: [1.2, 2.2], again: [1.9, 2.7] }); e.car = c; e.seat = i; e.vis = 0; e.state = 'wait'; c.gunmen.push(e); }
     placeGunmen(c); return c;
   }
@@ -3629,9 +3647,24 @@ const Modes = (() => {
       const want = c.ts + Math.sin(c.t * .5 + c.ph) * (c.boss ? 260 : 160);
       c.v = ch.v + clamp((want - rel) * 1.4, -900, c.state === 'come' && rel < 0 ? 1100 : 700);
       if (c.state === 'come' && Math.abs(want - rel) < 140) c.state = 'pace';
-      const tx = c.tx + Math.sin(c.t * .8 + c.ph) * (c.boss ? 220 : 60);
-      c.x += (tx - c.x) * Math.min(1, dt * 1.2);
-      if (Math.abs(c.x - ch.x) < 240 && rel > -760 && rel < 720) { c.x = ch.x + (Math.sign(c.x - ch.x) || 1) * 240; if (!(c.bumpT > 0)) { c.bumpT = 1.2; G.shake = Math.max(G.shake, .35); Sfx.thunk(); } }
+      let tx = c.tx + Math.sin(c.t * .8 + c.ph) * (c.boss ? 220 : 60), k = 1.2, brake = 0;
+      // swerve round anything on the road ahead. A car level with the bus whose way round is where the bus is going
+      // brakes and drops in behind it instead; one that still cannot get round crashes into it.
+      for (const o of ch.obs) {
+        if (o.hit) continue; const d = o.at - c.s, hw = c.type === 'tech' ? 115 : 105; if (d < -260 || d > 1600) continue;
+        const over = x => x + hw + 15 > o.x0 && x - hw - 15 < o.x1;
+        if (over(c.x) || over(tx)) {
+          if (Math.abs(d) < 70 && !c.boss && c.x + hw > o.x0 && c.x - hw < o.x1) { crashCar(c, o); break; }
+          let g = gapX(o, c.x, hw);
+          if (!c.boss && rel > -150 && rel < 950 && Math.abs(g - ch.x) < 250) { const g2 = gapX(o, -g, hw); if (Math.abs(g2 - g) > 300 && Math.abs(g2 - ch.x) >= 250) g = g2; else brake = 1; }
+          tx = g; k = 3.2;
+        }
+      }
+      if (c.state === 'dead') { c.s += c.v * dt; placeGunmen(c); return; }
+      if (brake) c.v = Math.min(c.v, ch.v - 900);
+      c.x += (tx - c.x) * Math.min(1, dt * k);
+      // keep clear of the bus, but only where the team can see; behind the driver's seat a car may slip past
+      if (Math.abs(c.x - ch.x) < 240 && rel > -150 && rel < 720) { c.x = clamp(ch.x + (Math.sign(c.x - ch.x) || 1) * 240, -CH_ROAD - 120, CH_ROAD + 120); if (!(c.bumpT > 0)) { c.bumpT = 1.2; G.shake = Math.max(G.shake, .35); Sfx.thunk(); } }
       c.bumpT = Math.max(0, (c.bumpT || 0) - dt);
       if (c.gunmen.length && c.gunmen.every(e => e.state === 'down' || e.state === 'dead')) { c.state = 'leave'; ch.killed++; const [x, z] = carPos(c), q = Cam.project(x, 260, z); if (q[2] > 0) pop('CAR STOPPED', q[0], q[1] - 30, C.ok, 26); }
       if (rel > 350 && ch.stage !== 'strike') for (const e of c.gunmen) if (e.state === 'wait') { e.state = 'in'; e.vis = 0; }
@@ -3647,8 +3680,8 @@ const Modes = (() => {
     if (was !== 'leave' && !c.boss) G.ch.killed++;
   }
   function chaseWave() {
-    const ch = G.ch, n = ch.plan[ch.wave], slots = [[-430, 820], [430, 900], [-430, 1450], [430, 1550], [-180, 2000], [180, 2200]].sort(() => Math.random() - .5);
-    for (let i = 0; i < n; i++) { const s = slots[i], behind = Math.abs(s[0]) > 300 && Math.random() < .65, type = ch.wave === 0 ? 'sedan' : i % 2 ? 'pickup' : 'sedan'; ch.pend.push({ d: i * .8, f: () => addCar(type, behind, s) }); }
+    const ch = G.ch, n = ch.plan[ch.wave], slots = [[-LANE, 820], [LANE, 900], [-LANE, 1450], [LANE, 1550], [-140, 2000], [140, 2200]].sort(() => Math.random() - .5);
+    for (let i = 0; i < n; i++) { const s = slots[i], behind = Math.abs(s[0]) > 250 && Math.random() < .65, type = ch.wave === 0 ? 'sedan' : i % 2 ? 'pickup' : 'sedan'; ch.pend.push({ d: i * .8, f: () => addCar(type, behind, s) }); }
     if (ch.wave === 0) say('CARS COMING UP ON BOTH SIDES!', 2.2); else say(pick(['MORE CARS!', 'TRUCK WITH GUNMEN!', 'HERE THEY COME!']), 1.8);
   }
   function startChaseBoss() {
@@ -3717,7 +3750,7 @@ const Modes = (() => {
     G.bt = null; ch.rockets = []; carDown(b.car, null);
     banner('LEADER DOWN!', '', C.ok, 2, true); Sfx.good();
     ch.stage = 'swarm'; ch.swarmT = 0;
-    for (let i = 0; i < 6 + ch.n; i++) { const s = [pick([-430, 430, -200, 200]), rnd(700, 2200)]; ch.pend.push({ d: .9 + i * .32, f: () => addCar(i % 2 ? 'pickup' : 'sedan', Math.abs(s[0]) > 300 && i % 3 !== 0, s) }); }
+    for (let i = 0; i < 6 + ch.n; i++) { const s = [pick([-LANE, LANE, -150, 150]), rnd(700, 2200)]; ch.pend.push({ d: .9 + i * .32, f: () => addCar(i % 2 ? 'pickup' : 'sedan', Math.abs(s[0]) > 250 && i % 3 !== 0, s) }); }
   }
   function startStrike() {
     const ch = G.ch, air = G.route !== 'sea'; ch.stage = 'strike'; ch.strike = { t: 0, air, craft: [] };
@@ -3741,6 +3774,60 @@ const Modes = (() => {
     if (S.air && !S.j && S.t > .3) { S.j = 1; Sfx.jet(); }
     if (!S.air) { S.th = (S.th || 0) - dt; if (S.th <= 0) { S.th = .085; Sfx.thump(); } }
   }
+  // ---------- things blocking the road: a fallen tree, a rock slide, a hostile roadblock ----------
+  // Each covers part of the road (x0..x1, before the bend). The bus must steer round it: hitting one hurts everyone.
+  const LANE = 330, BUS_HW = 125, BUS_OFF = CH_ROAD - 130, BUS_MAX = CH_ROAD + 160;
+  const OBS = {
+    tree: { name: 'FALLEN TREE', span: s => [s * 640, -s * 40], say: s => 'TREE DOWN ACROSS THE ' + (s < 0 ? 'LEFT!' : 'RIGHT!') },
+    rocks: { name: 'ROCK SLIDE', span: () => [-190, 190], say: () => 'ROCKS IN THE MIDDLE! GO ROUND!' },
+    block: { name: 'ROADBLOCK', span: s => [s * 130, s * 600], say: s => 'ROADBLOCK IN THE ' + (s < 0 ? 'LEFT' : 'RIGHT') + ' LANE!' },
+  };
+  // the nearest place a vehicle of half-width hw can be to clear obstacle o
+  function gapX(o, x, hw) {
+    const L = -CH_ROAD - 40, R = CH_ROAD + 40, l = [L + hw, o.x0 - hw - 10], r = [o.x1 + hw + 10, R - hw];
+    const okL = l[0] <= l[1], okR = r[0] <= r[1];
+    if (okL && (!okR || Math.abs(x - clamp(x, l[0], l[1])) <= Math.abs(x - clamp(x, r[0], r[1])))) return clamp(x, l[0], l[1]) === x ? x : (l[0] + l[1]) / 2;
+    return clamp(x, r[0], r[1]) === x ? x : (r[0] + r[1]) / 2;
+  }
+  const nextObs = () => G.ch.obs.filter(o => !o.done && o.at - G.ch.s < 4200).sort((a, b) => a.at - b.at)[0];
+  // where the bus should be: clear of the next obstacle, otherwise the middle of the road
+  function safeX() { const o = nextObs(); return o ? gapX(o, G.ch.x, BUS_HW + 20) : 0; }
+  function autoWheel() { const ch = G.ch; return clamp(ch.curv * .42 - (ch.x - safeX()) / 420 - ch.vx / 1600, -1, 1); }
+  function addObstacle() {
+    const ch = G.ch, order = ['tree', 'rocks', 'block'], k = ch.obsN < 3 ? order[ch.obsN] : pick(order), s = pick([-1, 1]), [a, b] = OBS[k].span(s);
+    ch.obs.push({ k, s, at: ch.s + 4700, x0: Math.min(a, b), x1: Math.max(a, b), done: 0, hit: 0, ht: 0, spin: rnd(-1, 1) });
+    ch.obsN++; say(OBS[k].say(s), 2); Sfx.beep();
+  }
+  function obstacleStep(dt) {
+    const ch = G.ch, b = ch.boss;
+    ch.obsT -= dt;
+    if (ch.obsT <= 0 && (ch.stage === 'cars' || ch.stage === 'boss') && G.phase === 'play' && !G.bt && !(b && ['aim', 'sweep', 'rpg'].includes(b.state)) && !ch.obs.some(o => !o.done)) { addObstacle(); ch.obsT = rnd(6.5, 9); }
+    for (const o of ch.obs) {
+      if (o.hit) o.ht += dt;
+      if (o.done) continue;
+      if (o.at - ch.s < 170) {        // it reaches the front of the bus
+        o.done = 1;
+        if (ch.x + BUS_HW > o.x0 && ch.x - BUS_HW < o.x1) obstacleHit(o);
+        else { ch.dodged++; const d = G.driver; if (d) award(d, 40, VW / 2, VH * .5, 'DODGED ', C.ok, 28); else pop('DODGED', VW / 2, VH * .5, C.ok, 28); }
+      }
+    }
+    ch.obs = ch.obs.filter(o => o.at - ch.s > -1600);
+  }
+  function obsPos(o) { const z = G.ch.cz + (o.at - G.ch.s); return [(o.x0 + o.x1) / 2 + bendX(z), z]; }
+  function obstacleHit(o) {
+    const ch = G.ch, d = G.driver; o.hit = 1; ch.smashed++;
+    for (const pl of G.players) if (!pl.gone && !pl.cal) damage(pl);
+    const [, z] = obsPos(o), cols = o.k === 'tree' ? ['#5a4632', '#3e5a26', '#4e6e2e'] : o.k === 'rocks' ? ['#6e6a62', '#5e5a52', '#4e4a44'] : ['#a33c2e', '#e8e2d0', '#2f5f8f', '#8a7a52'];
+    wreck(clamp(ch.x, o.x0, o.x1) + bendX(z), 120, z, 2.2, cols, 16);
+    crack(VW / 2 + rnd(-260, 260), rnd(300, 520), true); crack(VW / 2 + rnd(-420, 420), rnd(260, 600));
+    ch.v = Math.max(900, ch.v - 900); G.shake = 1.1; G.white = Math.max(G.white, .35); Sfx.crash(); Sfx.boom();
+    if (d) penalty(d, 60, VW / 2, VH * .5, 'HIT THE ' + OBS[o.k].name + '!'); else pop('HIT THE ' + OBS[o.k].name + '!', VW / 2, VH * .5, C.danger, 34);
+    pop('EVERYONE TAKES A HIT', VW / 2, VH * .5 + 50, C.danger, 26); say(pick(['HOLD ON!', 'WHO TAUGHT YOU TO DRIVE?!', 'EYES ON THE ROAD!']), 1.6);
+  }
+  function crashCar(c, o) {
+    carDown(c, null); c.vxd = (Math.sign(c.x - (o.x0 + o.x1) / 2) || 1) * 520; c.v = Math.min(c.v, G.ch.v - 800);
+    const [x, z] = carPos(c), q = Cam.project(x, 260, z); if (q[2] > 0) pop('CRASHED!', q[0], q[1] - 30, C.ok, 28);
+  }
   function chaseStep(dt) {
     const ch = G.ch; ch.t += dt;
     drive(dt); chaseCam();
@@ -3752,6 +3839,7 @@ const Modes = (() => {
     ch.rockets = ch.rockets.filter(r => !r.dead);
     const b = ch.boss; if (b && b.state === 'rpg' && !ch.rockets.length) { b.state = 'idle'; b.t = 0; b.next = 'sweep'; b.wait = rnd(2.2, 3) * DIFF[G.diff].lock; if (G.bt) G.bt.dur = Math.min(G.bt.dur, G.bt.t + .35); }
     for (const k of ch.cracks) k.t += dt; ch.cracks = ch.cracks.filter(k => k.t < 24);
+    obstacleStep(dt);
     if (ch.strike) strikeStep(dt);
     ch.snd = (ch.snd || 0) - dt; if (ch.snd <= 0) { ch.snd = .3; Sfx.motor(.9, 46 + ch.v / 110); }
   }
@@ -3797,7 +3885,7 @@ const Modes = (() => {
 
   // ---------- what update() and the shooting code call ----------
   return {
-    startVote, startTrain, GATE_X, startInsert, startBrief, startBoard, startRescue, BRIEF, VOTE, TRAIN, skipTrain() { if (G.tr) endTrain(); }, voteRect, eyeCovers, rocketPos, carPos, bendX, CAR, bossP, bossMuzzle, mixLight,
+    startVote, startTrain, GATE_X, OBS, safeX, nextObs, obsPos, BUS_OFF: CH_ROAD - 130, BUS_MAX: CH_ROAD + 160, startInsert, startBrief, startBoard, startRescue, BRIEF, VOTE, TRAIN, skipTrain() { if (G.tr) endTrain(); }, voteRect, eyeCovers, rocketPos, carPos, bendX, CAR, bossP, bossMuzzle, mixLight,
     // the mode a phone should show
     md() {
       if (G.phase === 'vote') return 'vote';
@@ -4458,6 +4546,14 @@ function render(c, w, h) {
         const tint = c.flash > 0 ? [1, 1, 1, c.flash * .6] : c.state === 'dead' ? [.07, .05, .04, .6] : null;
         GL.draw(Models[c.type], A(), { m: M4.trs(x, c.y, z, 1, c.rz, c.rx, c.state === 'dead' ? 0 : Math.sin(c.t * .8 + c.ph) * .05), fog, tint });
       }
+      // things on the road; one that the bus hits is flung aside
+      for (const o of ch.obs) {
+        const z = ch.cz + (o.at - ch.s); if (z - G.cam.z < -900 || (o.hit && o.ht > 1.1)) continue;
+        const bx = Modes.bendX(z), k = o.hit ? o.ht : 0, fly = o.hit ? [(o.k === 'rocks' ? o.spin : o.s) * k * 900, k * 520 - k * k * 480, k * 300] : [0, 0, 0], rz = o.hit ? o.spin * k * 3 : 0;
+        const m = o.k === 'tree' ? Models.fallenTree : o.k === 'rocks' ? Models.rockPile : Models.roadblock;
+        const x = o.k === 'tree' ? o.s * 640 : o.k === 'rocks' ? 0 : o.s * 130, ry = o.k === 'rocks' ? 0 : (o.k === 'tree' ? (o.s > 0 ? Math.PI : 0) : (o.s > 0 ? 0 : Math.PI));
+        GL.draw(m, A(), { m: M4.trs(x + bx + fly[0], Math.max(0, fly[1]), z + fly[2], 1, rz, 0, ry), fog });
+      }
       const b = ch.boss; if (b && b.state !== 'dead') { const P = Modes.bossP(); drawHuman('boss2', { x: P.x, y: P.y, z: P.z, sc: 1.06, tilt: 0, yaw: 0 }, b.arm, 0, { fog, tint: b.flash > 0 ? [1, 1, 1, b.flash * .6] : null }); }
       for (const r of ch.rockets) {
         if (r.t < 0 || r.dead) continue;
@@ -4782,16 +4878,31 @@ function render(c, w, h) {
       if (car.boss || car.state === 'dead' || car.state === 'leave' || car.hp === car.max) continue; const [x, z] = Modes.carPos(car), q = Cam.project(x, 260, z); if (q[2] <= 0) continue;
       const w = 90 * Math.min(1.6, F3 / q[2] * 2); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(q[0] - w / 2, q[1], w, 9); c.fillStyle = car.hp / car.max > .4 ? C.amber : C.danger; c.fillRect(q[0] - w / 2, q[1], w * car.hp / car.max, 9);
     }
+    // a tag over anything on the road ahead, so everyone (and the driver) sees it coming
+    for (const o of ch.obs) {
+      if (o.done) continue; const rel = o.at - ch.s, [ox, oz] = Modes.obsPos(o), q = Cam.project(ox, o.k === 'tree' ? 200 : 260, oz); if (q[2] <= 0) continue;
+      const pulse = .6 + .4 * Math.sin(G.time * 12), t = Modes.OBS[o.k].name; c.font = '700 22px ' + UIF; const tw = c.measureText(t).width + 64;
+      c.save(); c.globalAlpha = clamp((5000 - rel) / 600, 0, 1);
+      plate(c, q[0] - tw / 2, q[1] - 74, tw, 40, 10); c.fillStyle = 'rgba(40,6,4,.88)'; c.fill(); c.lineWidth = 3; c.strokeStyle = rgba(C.danger, pulse); c.stroke();
+      disc(c, q[0] - tw / 2 + 24, q[1] - 54, 13, C.danger); txt(c, '!', q[0] - tw / 2 + 24, q[1] - 53, '700 20px ' + UIF, '#fff', 'center', 'middle'); txt(c, t, q[0] + 14, q[1] - 46, '700 22px ' + UIF, '#ffd0c8', 'center');
+      c.restore();
+    }
     if (G.phase !== 'play') return;
-    // the steering gauge: the road, where the bus is on it, and the wheel
-    const d = G.driver, x = VW / 2, y = VH - 150, W = 460, bx = x + ch.x / 470 * (W / 2), off = Math.abs(ch.x) > 190, warn = off && Math.sin(G.time * 14) > 0;
+    // the steering gauge: the road, where the bus is on it, the wheel, and the part of the road that is blocked
+    const BO = Modes.BUS_OFF, BM = Modes.BUS_MAX, d = G.driver, x = VW / 2, y = VH - 150, W = 520, gx = v => x + v / BM * (W / 2), bx = gx(ch.x), off = Math.abs(ch.x) > BO, warn = off && Math.sin(G.time * 14) > 0;
     plate(c, x - W / 2 - 20, y - 26, W + 40, 52, 12); c.fillStyle = 'rgba(4,8,10,.75)'; c.fill(); c.lineWidth = 2; c.strokeStyle = warn ? C.danger : rgba(C.hud, .7); c.stroke();
-    c.fillStyle = 'rgba(180,120,70,.55)'; c.fillRect(x - 190 / 470 * W / 2, y - 14, 190 / 470 * W, 28);
-    c.fillStyle = 'rgba(80,120,60,.5)'; c.fillRect(x - W / 2, y - 14, (470 - 190) / 470 * W / 2, 28); c.fillRect(x + 190 / 470 * W / 2, y - 14, (470 - 190) / 470 * W / 2, 28);
+    c.fillStyle = 'rgba(180,120,70,.55)'; c.fillRect(gx(-CH_ROAD), y - 14, gx(CH_ROAD) - gx(-CH_ROAD), 28);
+    c.fillStyle = 'rgba(80,120,60,.5)'; c.fillRect(x - W / 2, y - 14, gx(-CH_ROAD) - (x - W / 2), 28); c.fillRect(gx(CH_ROAD), y - 14, x + W / 2 - gx(CH_ROAD), 28);
+    const no = Modes.nextObs();
+    if (no) {
+      const k = clamp((4200 - (no.at - ch.s)) / 3000, 0, 1), a0 = gx(clamp(no.x0, -BM, BM)), a1 = gx(clamp(no.x1, -BM, BM)), hitting = ch.x + 125 > no.x0 && ch.x - 125 < no.x1;
+      c.fillStyle = 'rgba(255,60,40,' + (.35 + .45 * k) + ')'; c.fillRect(a0, y - 18, a1 - a0, 36);
+      if (hitting) { const go = Modes.safeX() < ch.x ? 'STEER LEFT!' : 'STEER RIGHT!', f = Math.sin(G.time * 16) > -.3; if (f) atxt(c, d ? go : 'HOLD ON!', x, y - 70, 40, '#fff6d8', { col2: C.danger, ow: 5 }); }
+    }
     c.fillStyle = '#f2b81c'; c.fillRect(bx - 12, y - 18, 24, 36); c.fillStyle = '#0a0f15'; c.fillRect(bx - 8, y - 14, 16, 8);
     const nx = x + ch.wheel * W / 2; c.strokeStyle = d ? PCOL[d.slot] : C.paper; c.lineWidth = 4; c.beginPath(); c.moveTo(nx, y - 30); c.lineTo(nx - 9, y - 42); c.lineTo(nx + 9, y - 42); c.closePath(); c.stroke();
     txt(c, d ? (d.slot + 1) + 'P ' + d.name + ' DRIVING' + (d.cover ? ' · HANDS OFF' : '') : 'AUTO-DRIVE', x, y - 38, '700 17px ' + UIF, d ? PCOL[d.slot] : C.paper, 'center');
-    if (off) atxt(c, 'KEEP IT ON THE ROAD!', x, y - 66, 34, '#fff6d8', { col2: C.danger, ow: 4 });
+    if (off && !(no && ch.x + 125 > no.x0 && ch.x - 125 < no.x1)) atxt(c, 'KEEP IT ON THE ROAD!', x, y - 66, 34, '#fff6d8', { col2: C.danger, ow: 4 });
   }
   function drawHostages(c) {
     if (!['play', 'areaclr', 'move'].includes(G.phase) || G.stage < 2 || (G.stage === 2 && G.area < 3)) return;

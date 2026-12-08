@@ -60,6 +60,14 @@
         const tint = c.flash > 0 ? [1, 1, 1, c.flash * .6] : c.state === 'dead' ? [.07, .05, .04, .6] : null;
         GL.draw(Models[c.type], A(), { m: M4.trs(x, c.y, z, 1, c.rz, c.rx, c.state === 'dead' ? 0 : Math.sin(c.t * .8 + c.ph) * .05), fog, tint });
       }
+      // things on the road; one that the bus hits is flung aside
+      for (const o of ch.obs) {
+        const z = ch.cz + (o.at - ch.s); if (z - G.cam.z < -900 || (o.hit && o.ht > 1.1)) continue;
+        const bx = Modes.bendX(z), k = o.hit ? o.ht : 0, fly = o.hit ? [(o.k === 'rocks' ? o.spin : o.s) * k * 900, k * 520 - k * k * 480, k * 300] : [0, 0, 0], rz = o.hit ? o.spin * k * 3 : 0;
+        const m = o.k === 'tree' ? Models.fallenTree : o.k === 'rocks' ? Models.rockPile : Models.roadblock;
+        const x = o.k === 'tree' ? o.s * 640 : o.k === 'rocks' ? 0 : o.s * 130, ry = o.k === 'rocks' ? 0 : (o.k === 'tree' ? (o.s > 0 ? Math.PI : 0) : (o.s > 0 ? 0 : Math.PI));
+        GL.draw(m, A(), { m: M4.trs(x + bx + fly[0], Math.max(0, fly[1]), z + fly[2], 1, rz, 0, ry), fog });
+      }
       const b = ch.boss; if (b && b.state !== 'dead') { const P = Modes.bossP(); drawHuman('boss2', { x: P.x, y: P.y, z: P.z, sc: 1.06, tilt: 0, yaw: 0 }, b.arm, 0, { fog, tint: b.flash > 0 ? [1, 1, 1, b.flash * .6] : null }); }
       for (const r of ch.rockets) {
         if (r.t < 0 || r.dead) continue;
@@ -384,16 +392,31 @@
       if (car.boss || car.state === 'dead' || car.state === 'leave' || car.hp === car.max) continue; const [x, z] = Modes.carPos(car), q = Cam.project(x, 260, z); if (q[2] <= 0) continue;
       const w = 90 * Math.min(1.6, F3 / q[2] * 2); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(q[0] - w / 2, q[1], w, 9); c.fillStyle = car.hp / car.max > .4 ? C.amber : C.danger; c.fillRect(q[0] - w / 2, q[1], w * car.hp / car.max, 9);
     }
+    // a tag over anything on the road ahead, so everyone (and the driver) sees it coming
+    for (const o of ch.obs) {
+      if (o.done) continue; const rel = o.at - ch.s, [ox, oz] = Modes.obsPos(o), q = Cam.project(ox, o.k === 'tree' ? 200 : 260, oz); if (q[2] <= 0) continue;
+      const pulse = .6 + .4 * Math.sin(G.time * 12), t = Modes.OBS[o.k].name; c.font = '700 22px ' + UIF; const tw = c.measureText(t).width + 64;
+      c.save(); c.globalAlpha = clamp((5000 - rel) / 600, 0, 1);
+      plate(c, q[0] - tw / 2, q[1] - 74, tw, 40, 10); c.fillStyle = 'rgba(40,6,4,.88)'; c.fill(); c.lineWidth = 3; c.strokeStyle = rgba(C.danger, pulse); c.stroke();
+      disc(c, q[0] - tw / 2 + 24, q[1] - 54, 13, C.danger); txt(c, '!', q[0] - tw / 2 + 24, q[1] - 53, '700 20px ' + UIF, '#fff', 'center', 'middle'); txt(c, t, q[0] + 14, q[1] - 46, '700 22px ' + UIF, '#ffd0c8', 'center');
+      c.restore();
+    }
     if (G.phase !== 'play') return;
-    // the steering gauge: the road, where the bus is on it, and the wheel
-    const d = G.driver, x = VW / 2, y = VH - 150, W = 460, bx = x + ch.x / 470 * (W / 2), off = Math.abs(ch.x) > 190, warn = off && Math.sin(G.time * 14) > 0;
+    // the steering gauge: the road, where the bus is on it, the wheel, and the part of the road that is blocked
+    const BO = Modes.BUS_OFF, BM = Modes.BUS_MAX, d = G.driver, x = VW / 2, y = VH - 150, W = 520, gx = v => x + v / BM * (W / 2), bx = gx(ch.x), off = Math.abs(ch.x) > BO, warn = off && Math.sin(G.time * 14) > 0;
     plate(c, x - W / 2 - 20, y - 26, W + 40, 52, 12); c.fillStyle = 'rgba(4,8,10,.75)'; c.fill(); c.lineWidth = 2; c.strokeStyle = warn ? C.danger : rgba(C.hud, .7); c.stroke();
-    c.fillStyle = 'rgba(180,120,70,.55)'; c.fillRect(x - 190 / 470 * W / 2, y - 14, 190 / 470 * W, 28);
-    c.fillStyle = 'rgba(80,120,60,.5)'; c.fillRect(x - W / 2, y - 14, (470 - 190) / 470 * W / 2, 28); c.fillRect(x + 190 / 470 * W / 2, y - 14, (470 - 190) / 470 * W / 2, 28);
+    c.fillStyle = 'rgba(180,120,70,.55)'; c.fillRect(gx(-CH_ROAD), y - 14, gx(CH_ROAD) - gx(-CH_ROAD), 28);
+    c.fillStyle = 'rgba(80,120,60,.5)'; c.fillRect(x - W / 2, y - 14, gx(-CH_ROAD) - (x - W / 2), 28); c.fillRect(gx(CH_ROAD), y - 14, x + W / 2 - gx(CH_ROAD), 28);
+    const no = Modes.nextObs();
+    if (no) {
+      const k = clamp((4200 - (no.at - ch.s)) / 3000, 0, 1), a0 = gx(clamp(no.x0, -BM, BM)), a1 = gx(clamp(no.x1, -BM, BM)), hitting = ch.x + 125 > no.x0 && ch.x - 125 < no.x1;
+      c.fillStyle = 'rgba(255,60,40,' + (.35 + .45 * k) + ')'; c.fillRect(a0, y - 18, a1 - a0, 36);
+      if (hitting) { const go = Modes.safeX() < ch.x ? 'STEER LEFT!' : 'STEER RIGHT!', f = Math.sin(G.time * 16) > -.3; if (f) atxt(c, d ? go : 'HOLD ON!', x, y - 70, 40, '#fff6d8', { col2: C.danger, ow: 5 }); }
+    }
     c.fillStyle = '#f2b81c'; c.fillRect(bx - 12, y - 18, 24, 36); c.fillStyle = '#0a0f15'; c.fillRect(bx - 8, y - 14, 16, 8);
     const nx = x + ch.wheel * W / 2; c.strokeStyle = d ? PCOL[d.slot] : C.paper; c.lineWidth = 4; c.beginPath(); c.moveTo(nx, y - 30); c.lineTo(nx - 9, y - 42); c.lineTo(nx + 9, y - 42); c.closePath(); c.stroke();
     txt(c, d ? (d.slot + 1) + 'P ' + d.name + ' DRIVING' + (d.cover ? ' · HANDS OFF' : '') : 'AUTO-DRIVE', x, y - 38, '700 17px ' + UIF, d ? PCOL[d.slot] : C.paper, 'center');
-    if (off) atxt(c, 'KEEP IT ON THE ROAD!', x, y - 66, 34, '#fff6d8', { col2: C.danger, ow: 4 });
+    if (off && !(no && ch.x + 125 > no.x0 && ch.x - 125 < no.x1)) atxt(c, 'KEEP IT ON THE ROAD!', x, y - 66, 34, '#fff6d8', { col2: C.danger, ow: 4 });
   }
   function drawHostages(c) {
     if (!['play', 'areaclr', 'move'].includes(G.phase) || G.stage < 2 || (G.stage === 2 && G.area < 3)) return;

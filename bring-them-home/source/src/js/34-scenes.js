@@ -97,6 +97,7 @@ Object.assign(THEMES, {
 
 // ---------- the sets ----------
 const CHASE_L = 6000;          // the getaway road repeats every 60 m
+const CH_ROAD = 560, CH_VERGE = 1250;     // half the width of the road, and where the jungle starts
 Object.assign(SETS, {
   // inside the C-130's hold, and the jungle 60 m below the open ramp
   c130(st, R) {
@@ -140,19 +141,20 @@ Object.assign(SETS, {
     });
     for (const [x, z, s] of [[-1600, 300, 150], [-1900, 520, 110], [2400, 200, 170], [2750, 380, 120], [-700, -120, 70]]) rock(R, x, z, s);
   },
-  // a 60 m loop of jungle road, drawn end to end as the bus drives
+  // a 60 m loop of jungle road, drawn end to end as the bus drives: two lanes of red earth (CH_ROAD each side of the
+  // middle), grass verges to CH_VERGE, then jungle
   chase(st, R) {
     const op = W_.op, L = CHASE_L, lat = T('laterite'), vg = T('verge'), lit = T('litter');
     for (let z = 0; z < L; z += 1000) {
-      op.quad([-300, .6, z], [300, .6, z], [300, .6, z + 1000], [-300, .6, z + 1000], UPN, WHT, lat);
-      for (const s of [-1, 1]) { const a = s * 300, b = s * 1000; op.quad([Math.min(a, b), 0, z], [Math.max(a, b), 0, z], [Math.max(a, b), 0, z + 1000], [Math.min(a, b), 0, z + 1000], UPN, tint(R, .85, 1), vg); }
-      for (let x = -6000; x < -1000; x += 1000) op.quad([x, 0, z], [x + 1000, 0, z], [x + 1000, 0, z + 1000], [x, 0, z + 1000], UPN, tint(R, .8, 1), lit);
-      for (let x = 1000; x < 6000; x += 1000) op.quad([x, 0, z], [x + 1000, 0, z], [x + 1000, 0, z + 1000], [x, 0, z + 1000], UPN, tint(R, .8, 1), lit);
+      for (const x of [-CH_ROAD, 0]) op.quad([x, .6, z], [x + CH_ROAD, .6, z], [x + CH_ROAD, .6, z + 1000], [x, .6, z + 1000], UPN, WHT, lat);
+      for (const s of [-1, 1]) { const a = s * CH_ROAD, b = s * CH_VERGE; op.quad([Math.min(a, b), 0, z], [Math.max(a, b), 0, z], [Math.max(a, b), 0, z + 1000], [Math.min(a, b), 0, z + 1000], UPN, tint(R, .85, 1), vg); }
+      for (let x = -6000 - CH_VERGE + 1000; x < -CH_VERGE; x += 1000) op.quad([x, 0, z], [x + 1000, 0, z], [x + 1000, 0, z + 1000], [x, 0, z + 1000], UPN, tint(R, .8, 1), lit);
+      for (let x = CH_VERGE; x < 6000 + CH_VERGE - 1000; x += 1000) op.quad([x, 0, z], [x + 1000, 0, z], [x + 1000, 0, z + 1000], [x, 0, z + 1000], UPN, tint(R, .8, 1), lit);
     }
-    for (let z = 0; z < L; z += 260) for (const s of [-1, 1]) W_.dc.quad([s * 120 - 20, 1, z], [s * 120 + 20, 1, z], [s * 120 + 20, 1, z + 200], [s * 120 - 20, 1, z + 200], UPN, [0, 0, 0, 1], AT('blob'));     // tyre ruts
-    for (let z = 300; z < L; z += 1500) { op.box(-460, 0, z, -444, 760, z + 16, col3('#4a3a2a')); op.box(-520, 700, z + 2, -380, 712, z + 14, col3('#3a2e22')); op.seg([-500, 704, z + 8], [-500, 704, z + 1508], 1.5, 1.5, 3, col3('#1a1a1a')); op.seg([-400, 704, z + 8], [-400, 704, z + 1508], 1.5, 1.5, 3, col3('#1a1a1a')); }
+    for (let z = 0; z < L; z += 260) for (const rx of [-400, -150, 150, 400]) W_.dc.quad([rx - 20, 1, z], [rx + 20, 1, z], [rx + 20, 1, z + 200], [rx - 20, 1, z + 200], UPN, [0, 0, 0, 1], AT('blob'));     // tyre ruts, two lanes
+    const px = -CH_VERGE + 120; for (let z = 300; z < L; z += 1500) { op.box(px - 8, 0, z, px + 8, 760, z + 16, col3('#4a3a2a')); op.box(px - 60, 700, z + 2, px + 80, 712, z + 14, col3('#3a2e22')); op.seg([px - 40, 704, z + 8], [px - 40, 704, z + 1508], 1.5, 1.5, 3, col3('#1a1a1a')); op.seg([px + 60, 704, z + 8], [px + 60, 704, z + 1508], 1.5, 1.5, 3, col3('#1a1a1a')); }
     scatter(R, -3400, 3400, 0, L, 340, (x, z) => {
-      const d = Math.abs(x); if (d < 560) return; const q = R(), lod = d < 1800 ? 0 : d < 3200 ? 1 : 2;
+      const d = Math.abs(x); if (d < CH_VERGE + 60) return; const q = R(), lod = d < 1800 ? 0 : d < 3200 ? 1 : 2;
       if (q < .18) { if (lod < 2 || R() < .5) bigTree(R, x, z, 28 + R() * 30, 1100 + R() * 600, false, Math.max(1, lod)); }
       else if (q < .36) { if (d < 2600) smallTree(R, x, z, lod); }
       else if (q < .48) { if (d < 2800) palm(R, x, z, 720 + R() * 300, 0, lod); }
@@ -213,6 +215,21 @@ function buildSceneModels() {
   Models.ship = up(sh);
   // the bus seen from inside (camera space: x right, y up, z forward); the camera sits at the front, left of the driver
   Models.busInt = up(busInteriorMesh());
+  // things blocking the getaway road. Each is built from x = 0 outward along +x; the game mirrors it for the other side.
+  const ft = new MB(), bark = col3('#5a4632'), leaf = [col3('#3e5a26'), col3('#4e6e2e'), col3('#2f4a1e')];
+  ft.cylX(0, 660, 56, 0, 54, 12, bark, col3('#b08a5a'));                       // the trunk, lying across the road
+  ft.ball(-10, 60, 0, 70, 80, 90, 8, 5, col3('#4a3a2a'));                       // the torn-up root ball at the roadside
+  for (const [x, y, z, r] of [[420, 90, -60, 26], [520, 70, 70, 22], [600, 120, -20, 24]]) ft.seg([x, 50, 0], [x + 70, y + 60, z * 2], r * .4, r * .25, 6, bark);
+  for (let i = 0; i < 5; i++) { const x = 560 + (i % 3) * 60, y = 100 + (i % 2) * 60, z = ((i * 71) % 240) - 120; ft.ball(x, y, z, 75, 60, 80, 8, 5, leaf[i % 3]); }
+  Models.fallenTree = up(ft);
+  const rp = new MB(); for (const [x, z, s, k] of [[-120, -30, 70, 0], [-40, 40, 95, 1], [60, -20, 110, 2], [140, 50, 75, 0], [0, -90, 60, 1], [-160, 60, 55, 2]]) { rp.ball(x, s * .55, z, s, s * .75, s * .85, 9, 6, col3(['#6e6a62', '#5e5a52', '#7a7468'][k])); rp.ball(x + s * .3, s * .3, z + s * .4, s * .45, s * .3, s * .4, 7, 4, col3('#4e4a44')); }
+  Models.rockPile = up(rp);
+  const rb = new MB(), drum = ['#a33c2e', '#2f5f8f', '#a33c2e', '#4a5a32'];
+  for (let i = 0; i < 4; i++) { const cx = 40 + i * 70, cz = i % 2 ? 40 : -30; rb.cyl(cx, 0, 120, cz, 32, 32, 12, col3(drum[i]), col3(drum[i], 0, .7)); rb.cyl(cx, 40, 46, cz, 34, 34, 12, col3(drum[i], 0, .5)); rb.cyl(cx, 84, 90, cz, 34, 34, 12, col3(drum[i], 0, .5)); }
+  for (const x of [320, 470]) { rb.box(x - 8, 0, -30, x + 8, 110, -18, col3('#3a2e22')); rb.box(x - 8, 0, 18, x + 8, 110, 30, col3('#3a2e22')); }
+  for (let i = 0; i < 6; i++) rb.box(290 + i * 33, 110, -8, 290 + (i + 1) * 33, 140, 8, col3(i % 2 ? '#e8e2d0' : '#c4261b'));      // a red and white barrier plank
+  rb.box(-10, 0, 60, 300, 70, 120, WHT, { front: T('sandbags'), side: col3('#8a7a52'), top: col3('#a0905e') });
+  Models.roadblock = up(rb);
   const wh = new MB(), wd = col3('#161616'); for (let i = 0; i < 16; i++) { const a0 = i / 16 * TAU, a1 = (i + 1) / 16 * TAU, P = a => [Math.cos(a) * 30, Math.sin(a) * 30, 0]; wh.seg(P(a0), P(a1), 3.2, 3.2, 4, wd); }
   wh.seg([-28, 0, 0], [28, 0, 0], 2.6, 2.6, 4, wd); wh.seg([0, 0, 0], [0, -28, 0], 2.6, 2.6, 4, wd); wh.ball(0, 0, 0, 7, 7, 4, 8, 4, col3('#2a2a2a')); Models.busWheel = up(wh);
   const glass = new MB(); glass.quad([-140, -50, 246], [140, -50, 246], [140, 60, 250], [-140, 60, 250], [0, 0, -1], col3('#a8c8d0')); Models.busGlass = up(glass);

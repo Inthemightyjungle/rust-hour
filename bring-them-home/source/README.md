@@ -24,6 +24,10 @@ A light-gun rescue game for one big screen (21:9) and up to 6 phones. The phones
    - Fall back down the road toward the bus while pursuers come in waves. Hostages dash across the line of fire; hitting one loses one.
    - Cutscene: the hostages board the bus.
    - **Bus chase** from the driver's seat. Player 1 steers by pointing left and right (with one player the bus drives itself). Everyone else shoots the chase cars and their gunmen coming up the sides and ahead.
+   - The road is two lanes wide (CH_ROAD 560 each side, jungle from CH_VERGE 1250). The chase cars drive on it, in lanes beside and ahead of the bus.
+   - **Things on the road** every 6.5–9 s while the cars or the leader are coming: a FALLEN TREE across one side, a ROCK SLIDE in the middle, or a hostile ROADBLOCK (oil drums and a barrier) in one lane. The lead calls it, a red tag marks it, and the steering gauge shows the blocked part of the road in red, with STEER LEFT / STEER RIGHT if the bus is heading into it.
+     - Hitting one costs **every player one heart**, cracks the windscreen and slows the bus; the driver loses 60. Dodging one gives the driver +40. With one player, the self-driving bus steers round them.
+     - The chase cars swerve round them too. A car level with the bus whose way round is blocked by the bus brakes and drops in behind; one that still can't get round crashes.
    - **The leader** rides an armoured technical. His machine-gun sweep hits every player once: shields up. Then RPGs: 4 seconds of bullet time to shoot down 8 rockets (+1 per extra player). Each rocket that reaches the bus hurts everyone and costs a hostage.
    - When he falls, more cars swarm the bus, and the unit you voted for arrives: fast jets (air) or navy helicopters (sea) wipe them out.
 6. **Ending:** the bus on the beach, the camera pulls back over the water as navy ships and aircraft come in, MISSION SUCCESS, then the debrief (mission %, grade, box scores, hostages home, route).
