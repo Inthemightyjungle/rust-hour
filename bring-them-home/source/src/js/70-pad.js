@@ -43,7 +43,7 @@ const Pad = (() => {
     const now = performance.now();
     if (S.cv || (me && me[5] > 0) || now < nextShot) return;
     if (md === 'torch') return;
-    if (md === 'sneak' || (driving && md === 'chase')) { if (first) { buzz(15); toast = md === 'sneak' ? 'Sneaking: hold fire. Raise your bush when a sightline sweeps over you.' : 'You are driving: point left and right to steer.'; toastT = Date.now() + 2200; lastMsg = '\0'; } return; }
+    if (md === 'sneak' || (driving && md === 'chase')) { if (first) { buzz(15); toast = md === 'sneak' ? 'Sneaking: hold fire. Raise your bush when a light comes your way.' : 'You are driving: point left and right to steer.'; toastT = Date.now() + 2200; lastMsg = '\0'; } return; }
     const w = S.w && S.wa > 0 ? S.w : 0, W = WEAPONS[w];
     if (!w && S.am <= 0) { if (first) { Sfx.empty(); buzz(8); } return; }
     const at = mode === 'motion' ? Motion.at(first ? 70 : 0) : S, patch = { f: S.f + 1, fx: at.x, fy: at.y };
@@ -138,7 +138,7 @@ const Pad = (() => {
         : phase === 'beach' ? 'Mission success!'
         : down ? 'MEDIC! Back in ' + down + '.'
         : toast && Date.now() < toastT ? toast
-        : md === 'sneak' ? (warn && !S.cv ? 'HIDE! A sightline is on you: ' + (mode === 'motion' ? 'aim off the screen' : 'hold HIDE') + '.' : S.cv ? 'Hidden. The team only moves when every bush is down.' : 'Walking. Raise your bush when a sightline sweeps over you.')
+        : md === 'sneak' ? (warn && !S.cv ? 'HIDE! A light is on you: ' + (mode === 'motion' ? 'aim off the screen' : 'hold HIDE') + '.' : S.cv ? 'Hidden. ' + (phase === 'train' ? 'Stay down while the light is on you.' : 'The team only moves when every bush is down.') : (phase === 'train' ? 'When the light comes toward you, ' : 'Walking. When a light comes your way, ') + (mode === 'motion' ? 'aim off the screen' : 'hold HIDE') + '.')
         : md === 'torch' ? 'BLOWTORCH: point at a glowing ring on the chains and hold the trigger to cut it.'
         : driving && md === 'chase' ? (S.cv ? 'Hands off the wheel! The bus holds its line.' : 'YOU ARE DRIVING. Point left and right to steer. Keep the bus on the road.')
         : md === 'bt' ? 'BULLET TIME! Shoot the rockets down!'
@@ -146,6 +146,7 @@ const Pad = (() => {
         : warn && !S.cv ? 'INCOMING! ' + dodge + '.'
         : S.cv && phase !== 'lobby' ? 'SHIELD UP. Reloaded.'
         : phase === 'lobby' ? (note ? note + ' ' : '') + 'Warm up on the range targets. ' + dodge + ' to raise your shield and reload. Press START when everyone is in.' + (via === 'relay' ? ' (Relay link: the crosshair runs a touch behind your hand. The same Wi-Fi as the big screen is quicker.)' : '')
+        : phase === 'train' ? 'TRAINING: follow the card on the big screen. ' + dodge + ' to raise your shield. Press START to skip.'
         : phase === 'brief' ? 'Mission brief on the big screen. Press START to skip it.'
         : phase === 'intro' ? 'Get ready.'
         : phase === 'lvlclr' ? 'Level complete. Press START to go on.'
@@ -154,7 +155,7 @@ const Pad = (() => {
         : S.am <= 0 ? 'Empty. ' + dodge + ' to reload.'
         : mode === 'motion' ? 'Crosshair off? Tap Recentre, then shoot the middle target.' : '';
     }
-    $('pStart').hidden = !(row && ['lobby', 'brief', 'lvlclr', 'debrief', 'insert', 'board', 'beach'].includes(phase));
+    $('pStart').hidden = !(row && ['lobby', 'train', 'brief', 'lvlclr', 'debrief', 'insert', 'board', 'beach'].includes(phase));
     if (msg !== lastMsg) { lastMsg = msg; $('aimMsg').textContent = msg; }
   }
 

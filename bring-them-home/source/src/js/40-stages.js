@@ -8,7 +8,12 @@ const KIND = {
   h: { hp: 3, w: 2, first: [2.2, 3.0], again: [2.4, 3.2], lock: 1.5, hides: 0, look: 'h', name: 'HEAVY' },
   e: { hp: 2, w: 2.5, first: [1.8, 2.6], again: [1.8, 2.6], lock: 1.3, hides: 1, look: 'e', hvt: 1, drops: 1, name: 'OFFICER' },
   z: { hp: 1, w: 1.5, first: [9, 12], again: [2.2, 3.2], lock: 1.5, hides: 0, look: 'z', doze: 1, name: 'GUARD' },
-  t: { hp: 1, w: 0, first: [4.5, 7.5], again: [5, 8], lock: 1.8, hides: 1, look: 'target', name: 'TARGET' },
+  t: { hp: 1, w: 0, first: [4.5, 7.5], again: [5, 8], lock: 1.8, hides: 1, look: 'target', name: 'TARGET', paper: 1 },
+  // training dummies: they stay up until shot, and only the hostile fires (harmless covering fire, in the shield drill)
+  tt: { hp: 1, w: 0, first: [99, 99], again: [99, 99], lock: 99, hides: 1, look: 'target', name: 'TARGET', paper: 1 },
+  tg: { hp: 1, w: 0, first: [99, 99], again: [99, 99], lock: 99, hides: 0, look: 'g', name: 'HOSTILE', dummy: 1 },
+  tc: { hp: 1, w: 0, first: [99, 99], again: [0, 0], lock: 99, hides: 1, look: 'civup', civ: 1, name: 'VILLAGER' },
+  tc2: { hp: 1, w: 0, first: [99, 99], again: [0, 0], lock: 99, hides: 1, look: 'civup2', civ: 1, name: 'VILLAGER' },
   c: { hp: 1, w: 0, first: [2.6, 3.4], again: [0, 0], lock: 99, hides: 1, look: 'civup', civ: 1, name: 'VILLAGER' },
   c2: { hp: 1, w: 0, first: [2.6, 3.4], again: [0, 0], lock: 99, hides: 1, look: 'civup2', civ: 1, name: 'VILLAGER' },
 };
@@ -33,8 +38,8 @@ const STAGE_DEFS = [
       spots: [[6, 'stand'], [7, 'stand'], [8, 'stand'], [9, 'stand'], [10, 'stand'], [11, 'stand'], [12, 'stand']],
       friends: [['buffalo', -1800, -900, 3400, 4, 60]] },
   ] },
-  { name: 'JUNGLE RECON', theme: 'jungle', blurb: 'Find the patrol route into the village. Villagers and animals: do not shoot.', areas: [
-    { name: 'THE TRAIL', cam: [0, 0], pool: 900, budget: 60, say: 'CONTACT FRONT!', lead: [-300, 560],
+  { name: 'JUNGLE RECON', theme: 'jungle', blurb: 'Clear the trail to the village.', areas: [
+    { name: 'THE TRAIL', cam: [0, 0], pool: 900, budget: 60, say: 'RED ARMBANDS ONLY. CONTACT FRONT!', lead: [-300, 560],
       props: [['log', -470, 1000, { w: 380 }], ['rock', 400, 1250], ['trunk', -60, 1750], ['logpile', 950, 1650], ['stump', -900, 1400], ['trunk', 1250, 2350], ['log', -1300, 2200, { w: 420 }], ['log', -330, 500, { w: 340 }]],
       spots: [[0, 'top', .3], [0, 'top', .75], [1, 'top'], [2, 'l'], [2, 'r'], [3, 'top', .3], [3, 'top', .7], [4, 'top'], [5, 'l'], [6, 'top', .5]],
       waves: [[[0, 'g', 0], [5, 'g', .5]], [[3, 'g', 0], [8, 'g', .4], [9, 'g', .9, 2], [6, 'g', 1.2, 3]], [[7, 's', 0], [2, 'g', .4], [4, 'g', .8], [1, 'g', 1.2, 2]]],
@@ -110,7 +115,7 @@ function rayEnemy(e, o, d, a, out) {
   if (e.cam) { const tol = a * (e.z - o[2]) / F3 * .6; out.h = 1; const t = rayBox(o, d, e.x - 14 - tol, e.y - 12 - tol, e.z - 30, e.x + 14 + tol, e.y + 12 + tol, e.z + 10); return t < Infinity ? Math.max(0, t - 90) : t; }
   if (e.vis < .35) return Infinity;
   const P = ePose(e), tol = e.K.civ ? 0 : a * (P.z - o[2]) / F3;
-  if (e.kind === 't') return rayBox(o, d, P.x - 36 - tol, 60 - tol, P.z - 6, P.x + 36 + tol, 196 + tol, P.z + 6);
+  if (e.K.paper) return rayBox(o, d, P.x - 36 - tol, 60 - tol, P.z - 6, P.x + 36 + tol, 196 + tol, P.z + 6);
   if (e.K.doze && e.state === 'doze') return rayPerson(P.x, P.y - 32, P.z, 0, 1, o, d, tol, out, 163, 52, 115);
   return rayPerson(P.x, P.y, P.z, P.tilt, RIGS[e.K.look] ? RIGS[e.K.look].k : 1, o, d, tol, out, 163, 10, 150);
 }

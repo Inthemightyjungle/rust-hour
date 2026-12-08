@@ -30,8 +30,21 @@ const fs = require('fs');
       sim += dt;
       // the new beats: vote, sneak, torch, drive
       if (G.phase === 'vote' && G.vote && !G.vote.done) for (const pl of pls) if (!G.vote.votes[pl.pid] && Math.random() < .05) { const r = Modes.voteRect(window.__route ? (window.__route === 'sea' ? 1 : 0) : pls.indexOf(pl) % 2 ? 1 : 0); fire(pl, (r.x + r.w / 2) / VW, (r.y + r.h / 2) / VH, 0); }
+      // training: shoot the targets and the hostile dummy, raise shields, hide from the light
+      if (G.phase === 'train' && G.tr) {
+        const S = Modes.TRAIN[G.tr.i];
+        if (S && G.tr.okT && !stat['train' + G.tr.i]) { stat['train' + G.tr.i] = G.tr.msg + ' @' + G.tr.t.toFixed(1); }
+        for (const pl of pls) {
+          pl.seen = performance.now();
+          if (S && S.k === 'shield') { pl.cover = true; continue; }
+          if (S && S.k === 'hide') { const sn = G.sn; pl.cover = !!(sn && (sn.seen || sn.soon || sn.inLight) && disc); continue; }
+          pl.cover = false; pl.next -= dt; if (pl.next > 0) continue; pl.next = .5;
+          const e = G.enemies.find(e => (e.kind === 'tt' || e.kind === 'tg') && e.state === 'up');
+          if (e) { const P = ePose(e), q = e.K.paper ? [P.x, 130, P.z] : chest(e), [sx, sy] = Cam.project(q[0], q[1], q[2]); fire(pl, sx / VW, sy / VH, 0); }
+        }
+      }
       const ch = G.ch;
-      for (const pl of pls) {
+      for (const pl of (G.phase === 'train' ? [] : pls)) {
         pl.seen = performance.now();
         let want = pl.warn > 0 && Math.random() < .9 && !(G.ch && G.ch.rockets.length);
         if (G.sn && !G.sn.alarm && G.phase === 'play') want = disc ? (G.sn.seen || G.sn.eyes.some(e => Modes.eyeCovers(e, G.cam.x, G.cam.z, e.a + e.av * .3))) : Math.random() < .3;
@@ -48,7 +61,7 @@ const fs = require('fs');
         if (ch) { const rk = ch.rockets.find(r => r.t > 0 && !r.dead); if (rk) { q = Modes.rocketPos(rk); what = 'rocket'; } }
         const nd = !q && G.nades.find(n => n.t > .2); if (nd) { q = [nd.x, nd.y, nd.z]; what = 'nade'; }
         if (!q) { const pk = G.picks.find(k => k.vy === 0); if (pk) { q = [pk.x, pk.y, pk.z]; what = 'pick'; } }
-        if (!q) { const c = G.enemies.find(e => e.cam && e.on); if (c && (!G.camWait || true)) { q = [c.x, c.y, c.z]; what = 'cam'; } }
+        if (!q) { const c = G.enemies.find(e => { if (!e.cam || !e.on) return false; const q = Cam.project(e.x, e.y, e.z); return q[2] > 0 && q[1] > 20 && q[1] < VH - 20 && q[0] > 20 && q[0] < VW - 20; }); if (c && (!G.camWait || true)) { q = [c.x, c.y, c.z]; what = 'cam'; } }
         if (!q) {
           const es = G.enemies.filter(e => !e.cam && !e.K.civ && e.state !== 'down' && e.state !== 'dead' && (e.drone || e.vis > .6));
           const e = es[(Math.random() * es.length) | 0];

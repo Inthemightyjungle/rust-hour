@@ -4,7 +4,7 @@
   const yawOf = a => Math.atan2(-Math.sin(a), -Math.cos(a));
   function human(look, x, y, z, yaw, o) {
     o = o || {};
-    drawHuman(look, { x, y, z, sc: o.sc || 1, tilt: 0, yaw }, o.arm === undefined ? -.9 : o.arm, o.run ? Math.sin(G.time * 14 + (o.ph || 0)) * .6 : 0, { fog: o.fog, tint: o.tint });
+    drawHuman(look, { x, y, z, sc: o.sc || 1, tilt: 0, yaw }, o.arm === undefined ? -.9 : o.arm, o.run ? Math.sin(G.time * 14 + (o.ph || 0)) * .6 : o.walk ? Math.sin(G.time * 7 + (o.ph || 0)) * .32 : 0, { fog: o.fog, tint: o.tint });
   }
 
   // ---------- 3D, drawn in the opaque pass after the world ----------
@@ -40,8 +40,9 @@
     }
     const sn = G.sn;
     if (sn && !sn.alarm) for (const e of sn.eyes) {
-      if (e.k === 'cam') GL.draw(Models.cctv, A(), { m: M4.trs(e.x, e.y, e.z, 1.3, 0, -.25, yawOf(e.a)), fog, tint: e.hot ? [1, .3, .2, e.hot * .4] : null });
-      else human('n', e.x, 0, e.z, yawOf(e.a), { arm: -.5, run: e.walk && e.mode === 'walk' && 0, fog, tint: e.hot ? [1, .3, .2, e.hot * .3] : null });
+      const tn = e.sus > .05 ? [1, .35, .15, e.sus * .45] : null;
+      if (e.k === 'cam') GL.draw(Models.cctv, A(), { m: M4.trs(e.x, e.y, e.z, 1.3, 0, -.25, yawOf(e.a)), fog, tint: tn });
+      else human('n', e.x, 0, e.z, yawOf(e.a), { arm: -.5, walk: e.walk && e.mode === 'walk', ph: e.x * .01, fog, tint: tn });
     }
     const T = G.tor;
     if (T) {
@@ -178,30 +179,119 @@
     c.save(); c.globalAlpha = a; txt(c, 'TASKFORCE LEAD', 60, VH - 50, '700 16px ' + UIF, '#f0d12a'); atxt(c, line, 60, VH - 16, 30, '#ffffff', { al: 'left', ow: 4, sh: 0 }); c.restore();
     atxt(c, 'MISSION STARTS IN ' + Math.max(1, Math.ceil(Modes.BRIEF.length * 2.3 + .6 - cu.t)), 60, 50, 24, C.gold, { al: 'left', ow: 4, sh: 0 });
   }
-  function eyeIcon(c, x, y, s, col) { c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = col; c.beginPath(); c.moveTo(-24, 0); c.quadraticCurveTo(0, -20, 24, 0); c.quadraticCurveTo(0, 20, -24, 0); c.fill(); disc(c, 0, 0, 8, '#0a0f15'); disc(c, 0, 0, 4, col); c.restore(); }
+  // the eye meter over a watcher's head: empty while calm, filling as they notice the team, red with "!" when they have seen
+  function eyeMeter(c, x, y, k, s, a) {
+    const col = k >= 1 ? C.danger : k > .55 ? '#ff8a2a' : k > .02 ? C.gold : '#e8e2d0';
+    c.save(); c.globalAlpha = a === undefined ? 1 : a; c.translate(x, y); c.scale(s, s);
+    const eye = r => { c.beginPath(); c.moveTo(-r, 0); c.quadraticCurveTo(0, -r * .95, r, 0); c.quadraticCurveTo(0, r * .95, -r, 0); c.closePath(); };
+    eye(38); c.fillStyle = 'rgba(5,8,12,.82)'; c.fill();
+    if (k > 0) { c.save(); eye(29); c.clip(); c.fillStyle = col; c.fillRect(-32, 14 - 28 * clamp(k, 0, 1), 64, 30); c.restore(); }
+    eye(29); c.lineWidth = 4; c.strokeStyle = col; c.stroke();
+    disc(c, 0, 0, 8, k > .45 ? '#120806' : col); disc(c, 0, 0, 3.5, k > .45 ? col : '#120806');
+    if (k >= 1 || k > .12) { c.font = '400 34px ' + DISF; c.textAlign = 'center'; c.lineWidth = 6; c.strokeStyle = '#070b10'; const m = k >= 1 ? '!' : '?'; c.strokeText(m, 0, -36); c.fillStyle = col; c.fillText(m, 0, -36); }
+    c.restore();
+  }
+  // a watcher's light on the ground: soft bands fading outward, a scan line running out from them, a crisp rim
+  function lightCone(c, e, col, a) {
+    const N = 16, R = e.range, wedge = (r0, r1) => { const P = []; for (let i = 0; i <= N; i++) { const q = e.a - e.half + 2 * e.half * i / N; P.push([e.x + Math.sin(q) * r1, 3, e.z + Math.cos(q) * r1]); } for (let i = N; i >= 0; i--) { const q = e.a - e.half + 2 * e.half * i / N; P.push([e.x + Math.sin(q) * r0, 3, e.z + Math.cos(q) * r0]); } return P; };
+    // drawn over the 3D picture on the overlay canvas, so plain see-through paint (additive paint would barely show here)
+    // first the beam itself, from the torch or the lens down to the ground, so the light has height from eye level
+    const src = [e.x, e.k === 'cam' ? e.y : 150, e.z], fan = [src]; for (let i = 0; i <= N; i++) { const q = e.a - e.half + 2 * e.half * i / N; fan.push([e.x + Math.sin(q) * R, 3, e.z + Math.cos(q) * R]); }
+    poly3(c, fan, rgba(col, a * .32), null);
+    for (let b = 0; b < 4; b++) poly3(c, wedge(R * b / 4, R * (b + 1) / 4), rgba(col, a * (1.25 - b * .2)), null);
+    const r = ((G.time * .6 + (e.x * .001)) % 1) * R; poly3(c, wedge(Math.max(30, r - 120), Math.max(60, r)), rgba(col, Math.min(.6, a * 2.2)), null);
+    poly3(c, wedge(0, R), null, 'rgba(5,8,12,.45)', 6); poly3(c, wedge(0, R), null, rgba(col, .95), 3);
+  }
+  const lightCol = e => e.k === 'cam' ? '#bfe6ff' : '#ffe2a0';
+  function hideHint() {
+    const ps = G.players.filter(p => !p.gone && !p.cal), m = ps.some(p => p.src !== 'gun'), g = ps.some(p => p.src === 'gun');
+    return m && g ? 'PHONE: aim off the screen or hold HIDE  ·  MOUSE: right-click or SPACE' : m ? 'MOUSE: right-click or SPACE' : 'Aim off the screen, or hold HIDE';
+  }
   function drawSneak(c) {
-    const sn = G.sn; if (!sn || (G.phase !== 'play' && G.phase !== 'areaclr' && G.phase !== 'move')) return;
-    if (sn.alarm) return;
+    const sn = G.sn, train = G.phase === 'train';
+    if (!sn || (!train && G.phase !== 'play' && G.phase !== 'areaclr' && G.phase !== 'move')) return;
+    // after an alarm, the people who saw the team show a red eye for a moment
+    if (sn.alarm) {
+      for (const e of G.enemies) if (e.alertT > 0 && e.fr) { const q = Cam.project(e.fr.x, 235, e.fr.z); if (q[2] > 0) eyeMeter(c, q[0], q[1] - 30, 1, clamp(900 / q[2], .7, 1.2), clamp(e.alertT / .5, 0, 1)); }
+      return;
+    }
+    const ps = G.players.filter(p => !p.gone && !p.cal && p.downT <= 0), exposed = ps.filter(p => !p.cover).length;
     for (const e of sn.eyes) {
-      const P = [[e.x, 3, e.z]]; for (let i = 0; i <= 12; i++) { const a = e.a - e.half + 2 * e.half * i / 12; P.push([e.x + Math.sin(a) * e.range, 3, e.z + Math.cos(a) * e.range]); }
-      const hot = e.hot > 0;
-      c.save(); c.globalCompositeOperation = 'lighter'; poly3(c, P, hot ? 'rgba(255,60,30,.34)' : 'rgba(255,190,120,.12)', null); c.restore();
-      poly3(c, P, null, hot ? 'rgba(255,90,70,.95)' : 'rgba(255,150,110,.6)', hot ? 4 : 2.5);
-      const q = Cam.project(e.x, e.k === 'cam' ? e.y : 150, e.z); if (q[2] > 0) { c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = rad(c, q[0], q[1], 1, 40, [0, 'rgba(255,240,200,.9)', 1, 'rgba(255,200,150,0)']); c.fillRect(q[0] - 40, q[1] - 40, 80, 80); c.restore(); }
+      const seeing = e.in && exposed, col = seeing ? C.danger : e.sus > .05 ? '#ffa040' : lightCol(e);
+      lightCone(c, e, col, seeing ? .3 + .08 * Math.sin(G.time * 18) : e.sus > .05 ? .26 : .2);
     }
-    if (G.phase !== 'play') return;
-    const ps = G.players.filter(p => !p.gone && !p.cal && p.downT <= 0), exposed = ps.filter(p => !p.cover).length, x = VW / 2, y = 102, danger = sn.seen && exposed;
-    glass(c, x - 330, y, 660, 74, danger ? C.danger : sn.walk ? C.ok : C.hud, .82);
-    eyeIcon(c, x - 282, y + 37, 1.1, danger ? C.danger : sn.meter > .05 ? C.amber : C.ok);
-    const label = danger ? 'SEEN! RAISE YOUR BUSH!' : sn.walk ? 'MOVING' : sn.waitOn.length ? sn.waitOn.map(p => (p.slot + 1) + 'P').join(' ') + ' HIDING: LOWER IT TO MOVE' : ps.length ? 'HIDDEN: LOWER ALL BUSHES TO MOVE' : 'WAITING';
-    txt(c, label, x - 240, y + 32, '700 22px ' + UIF, danger ? '#ff9a8a' : C.paper);
-    plate(c, x - 240, y + 44, 520, 16, 5); c.fillStyle = 'rgba(255,255,255,.1)'; c.fill();
-    if (sn.meter > 0) { plate(c, x - 240, y + 44, 520 * clamp(sn.meter, 0, 1), 16, 5); c.fillStyle = sn.meter > .6 ? C.danger : C.amber; c.fill(); }
-    txt(c, 'DETECTION', x + 286, y + 58, '700 13px ' + UIF, C.dim, 'right');
-    if ((sn.soon || sn.seen) && exposed) {
-      const a = .55 + .45 * Math.sin(G.time * 16); c.save(); c.globalAlpha = a; atxt(c, sn.seen ? 'HIDE!' : 'EYES COMING: HIDE!', VW / 2, 300, sn.seen ? 96 : 64, '#fff6d8', { col2: C.danger }); c.restore();
-      c.fillStyle = rad(c, VW / 2, VH / 2, VH * .35, VW * .66, [0, 'rgba(255,40,20,0)', 1, 'rgba(255,40,20,' + (sn.seen ? .45 : .22) + ')']); c.fillRect(0, 0, VW, VH);
+    for (const e of sn.eyes) { const q = Cam.project(e.x, e.k === 'cam' ? e.y + 70 : 228, e.z); if (q[2] > 0) eyeMeter(c, q[0], q[1] - 40, e.sus, clamp(1150 / q[2], .95, 1.35)); }
+    if (G.phase !== 'play' && !train) return;
+    // the team's own state, at the bottom of the screen where the light reaches them
+    const danger = sn.seen && exposed, soon = sn.soon && exposed && !danger;
+    if (danger || soon || sn.inLight) {
+      const col = danger ? '255,60,40' : soon ? '255,170,60' : '120,220,200', a = danger ? .5 + .15 * Math.sin(G.time * 16) : .32;
+      c.fillStyle = lin(c, 0, VH - 330, 0, VH, [0, 'rgba(' + col + ',0)', 1, 'rgba(' + col + ',' + a + ')']); c.fillRect(0, VH - 330, VW, 330);
     }
+    if (danger) { const a = .6 + .4 * Math.sin(G.time * 16); c.save(); c.globalAlpha = a; atxt(c, 'HIDE!', VW / 2, 360, 104, '#fff6d8', { col2: C.danger }); c.restore(); }
+    drawRadar(c, sn, train, ps, exposed, danger);
+    if (G.banner && !train) return;
+    // one status line: what to do now
+    const y = train ? 214 : 100, x = VW / 2;
+    let label, tc;
+    if (danger) [label, tc] = ['SEEN!  RAISE YOUR BUSH', C.danger];
+    else if (soon) [label, tc] = ['LIGHT COMING:  HIDE', C.amber];
+    else if (sn.inLight && !exposed) [label, tc] = ['IN THE LIGHT:  STAY HIDDEN', C.signal];
+    else if (train) [label, tc] = ['WATCH THE LIGHT', C.hud];
+    else if (sn.walk) [label, tc] = ['MOVING', C.ok];
+    else if (sn.waitOn.length) [label, tc] = [sn.waitOn.map(p => (p.slot + 1) + 'P').join(' ') + ' HIDING:  ALL LOWER TO MOVE', C.hud];
+    else [label, tc] = [ps.length ? 'HIDDEN:  LOWER YOUR BUSH TO MOVE' : 'WAITING', C.hud];
+    glass(c, x - 360, y, 720, 86, tc, .84);
+    eyeMeter(c, x - 304, y + 43, danger ? 1 : soon ? .5 : 0, .8);
+    atxt(c, label, x - 250, y + 46, 30, '#fff6d8', { al: 'left', col2: tc, ow: 4, sh: 0 });
+    txt(c, 'Raise your bush:  ' + hideHint(), x - 248, y + 74, '600 17px ' + UIF, C.dim);
+  }
+  // a small overhead map: the team at the bottom, the way ahead going up, every light and its eye meter
+  function drawRadar(c, sn, train, ps, exposed, danger) {
+    const w = 330, h = 290, x0 = VW - w - 18, y0 = train ? 300 : 178, cx = G.cam.x, cz = G.cam.z, sc = .1, ox = x0 + w / 2, oy = y0 + h - 44;
+    const P = (x, z) => [ox + (x - cx) * sc, oy - (z - cz) * sc];
+    glass(c, x0, y0, w, h, C.hud, .82); txt(c, 'OVERHEAD', x0 + 26, y0 + 27, '700 15px ' + UIF, C.hud);
+    c.save(); c.beginPath(); c.rect(x0 + 8, y0 + 36, w - 16, h - 44); c.clip();
+    c.strokeStyle = 'rgba(255,255,255,.06)'; c.lineWidth = 1; for (let gz = Math.ceil((cz - 600) / 500) * 500; gz < cz + 2600; gz += 500) { const q = P(cx, gz); c.beginPath(); c.moveTo(x0, q[1]); c.lineTo(x0 + w, q[1]); c.stroke(); }
+    if (!train && sn.end) {
+      const a = P(cx, cz), b = P(cx, sn.end); c.setLineDash([8, 7]); c.lineWidth = 3; c.strokeStyle = 'rgba(95,224,138,.7)'; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]);
+      c.fillStyle = C.ok; c.fillRect(b[0] - 26, b[1] - 3, 52, 6); txt(c, 'GOAL', b[0] + 32, b[1] + 6, '700 14px ' + UIF, C.ok);
+    }
+    for (const e of sn.eyes) {
+      const seeing = e.in && exposed, col = seeing ? C.danger : e.sus > .05 ? '#ffa040' : lightCol(e), Q = [P(e.x, e.z)];
+      for (let i = 0; i <= 12; i++) { const q = e.a - e.half + 2 * e.half * i / 12; Q.push(P(e.x + Math.sin(q) * e.range, e.z + Math.cos(q) * e.range)); }
+      c.beginPath(); Q.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.closePath(); c.fillStyle = rgba(col, seeing ? .45 : .3); c.fill(); c.lineWidth = 2; c.strokeStyle = col; c.stroke();
+      const q = Q[0]; disc(c, q[0], q[1], 9, '#0a0f15'); disc(c, q[0], q[1], 6, col);
+      if (e.sus > .02) { c.lineWidth = 4; c.strokeStyle = e.sus >= 1 ? C.danger : '#ffa040'; c.beginPath(); c.arc(q[0], q[1], 13, -Math.PI / 2, -Math.PI / 2 + TAU * e.sus); c.stroke(); }
+    }
+    const tc = danger ? C.danger : !exposed && ps.length ? C.signal : C.ok;
+    c.fillStyle = tc; c.beginPath(); c.moveTo(ox, oy - 14); c.lineTo(ox + 11, oy + 10); c.lineTo(ox - 11, oy + 10); c.closePath(); c.fill(); c.lineWidth = 2; c.strokeStyle = '#0a0f15'; c.stroke();
+    c.restore();
+    txt(c, danger ? 'IN THEIR LIGHT' : !exposed && ps.length ? 'HIDDEN' : 'YOU', ox, y0 + h - 12, '700 15px ' + UIF, tc, 'center');
+  }
+  // training: one card at the top with the drill, a tick per player where it helps, and a GOOD! between drills
+  function drawTrain(c) {
+    const T = G.tr; if (!T || G.phase !== 'train') return; const S = Modes.TRAIN[T.i]; if (!S) return;
+    const x = VW / 2, w = 1040, y = 22, h = 168, n = Modes.TRAIN.length;
+    glass(c, x - w / 2, y, w, h, C.gold, .86);
+    txt(c, 'TRAINING', x - w / 2 + 40, y + 36, '700 18px ' + UIF, C.gold);
+    for (let i = 0; i < n; i++) { plate(c, x + w / 2 - 60 - (n - i) * 50 + 50, y + 22, 42, 12, 4); c.fillStyle = i < T.i || (i === T.i && T.okT) ? C.ok : i === T.i ? C.gold : 'rgba(255,255,255,.15)'; c.fill(); }
+    txt(c, (T.i + 1) + ' / ' + n, x + w / 2 - 70 - n * 50, y + 34, '700 18px ' + UIF, C.paper, 'right');
+    atxt(c, S.t, x, y + 100, 54, '#fff6d8', { col2: C.gold });
+    txt(c, S.s, x, y + 140, '600 25px ' + UIF, C.paper, 'center');
+    if (S.k === 'shield') {
+      txt(c, hideHint().replace('or hold HIDE', 'or hold SHIELD'), x, y + h + 34, '700 21px ' + UIF, C.hud, 'center');
+      const ps = G.players.filter(p => !p.gone && !p.cal); ps.forEach((p, i) => { const bx = x + (i - (ps.length - 1) / 2) * 64, by = y + h + 76, ok = p.trCv >= .6; disc(c, bx, by, 24, '#0a0f15'); disc(c, bx, by, 21, ok ? C.ok : PCOL[p.slot]); txt(c, ok ? '✓' : String(p.slot + 1), bx, by + 1, '700 22px ' + UIF, '#0a0f15', 'center', 'middle'); });
+    }
+    if (S.k === 'friend') for (const e of G.enemies) {
+      if (e.state === 'dead' || e.state === 'fold' || e.vis < .5) continue; const P = ePose(e), q = Cam.project(P.x, 250, P.z); if (q[2] <= 0) continue;
+      if (e.K.civ) continue;     // villagers already carry a DON'T SHOOT tag
+      const t = 'HOSTILE', col = C.danger;
+      c.font = '700 20px ' + UIF; const tw = c.measureText(t).width + 28; plate(c, q[0] - tw / 2, q[1] - 40, tw, 32, 8); c.fillStyle = 'rgba(5,8,12,.85)'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = col; c.stroke();
+      txt(c, t, q[0], q[1] - 17, '700 20px ' + UIF, col, 'center');
+    }
+    if (T.okT) { const k = clamp(T.okT / .15, 0, 1); c.save(); c.globalAlpha = k; atxt(c, T.msg, x, 470, 100, '#fff6d8', { col2: T.msg === 'MOVING ON' || T.msg === 'KEEP PRACTISING' ? C.amber : C.ok }); c.restore(); }
+    txt(c, 'START or ENTER: skip training', VW - 30, VH - PANEL_H - 44, '700 18px ' + UIF, C.dim, 'right');
   }
   function drawTorch(c) {
     const T = G.tor; if (!T || G.phase !== 'play') return;
@@ -273,7 +363,7 @@
   }
   function draw2D(c) {
     if (G.phase === 'vote') drawVote(c);
-    drawSneak(c); drawTorch(c); drawChase(c); drawHostages(c); drawBT(c);
+    drawTrain(c); drawSneak(c); drawTorch(c); drawChase(c); drawHostages(c); drawBT(c);
     if (isCut() && G.phase !== 'brief') letterbox(c);
     const cu = G.cut;
     if (cu && G.phase === 'insert' && cu.kind === 'sea' && cu.spd > .05) { c.fillStyle = 'rgba(255,255,255,' + (.5 * cu.spd) + ')'; for (let i = 0; i < 30; i++) { const s = (i * 97 + G.time * 900) % 500; disc(c, (i % 2 ? VW - 60 - s * .9 : 60 + s * .9), VH - 74 - s * .5 + Math.sin(i + G.time * 9) * 20, 6 + (i % 4) * 3, 'rgba(240,250,255,' + (.6 * cu.spd * (1 - s / 500)) + ')'); } }

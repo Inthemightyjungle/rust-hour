@@ -54,16 +54,19 @@ const fs = require('fs');
   check('shield from a relay phone', byName('EVE').cover, byName('EVE'));
   await pads[4].locator('#bCover').dispatchEvent('pointerup');
   await pads[3].click('#pStart');
+  await host.waitForFunction(() => G.phase === 'train', null, { timeout: 15000 });
+  await host.waitForTimeout(1200); await host.screenshot({ path: __dirname + '/../shots/m-train6.png' });
+  check('START begins training, and the phones say so', (await pads[0].evaluate(() => document.getElementById('aimMsg').textContent)).startsWith('TRAINING'));
+  await host.waitForFunction(() => G.phaseT > 1, null, { timeout: 15000 }); await pads[3].click('#pStart');
   await host.waitForFunction(() => G.phase === 'vote', null, { timeout: 15000 });
+  check('a phone can skip training', true);
   for (const i of [0, 1, 2]) { await pads[i].locator('#bFire').dispatchEvent('pointerdown'); await pads[i].locator('#bFire').dispatchEvent('pointerup'); }
   await host.waitForTimeout(800); await host.screenshot({ path: __dirname + '/../shots/m-vote6.png' });
   await host.evaluate(() => { G.vote.dur = G.vote.t; });
   await host.waitForFunction(() => G.phase === 'insert' && G.phaseT > 1.6, null, { timeout: 20000 }); await pads[3].click('#pStart');
-  await host.waitForFunction(() => G.phase === 'brief', null, { timeout: 15000 });
-  await host.screenshot({ path: __dirname + '/../shots/m-brief6.png' });
-  await host.waitForFunction(() => G.phaseT > 1.6, null, { timeout: 20000 }); await pads[3].click('#pStart');
   await host.waitForFunction(() => G.phase === 'play', null, { timeout: 20000 });
-  check('a relay phone can start the mission (briefing, then go)', true);
+  const st1 = await host.evaluate(() => G.stage);
+  check('after the landing the mission goes straight into level 1', st1 === 1, st1);
   // play: everyone keeps shooting, two keep their shields up for the picture
   await pads[1].locator('#bCover').dispatchEvent('pointerdown'); await pads[5].locator('#bCover').dispatchEvent('pointerdown');
   for (let k = 0; k < 4; k++) { for (const i of [0, 2, 3, 4]) { await pads[i].locator('#bFire').dispatchEvent('pointerdown'); await pads[i].locator('#bFire').dispatchEvent('pointerup'); } await host.waitForTimeout(350); }

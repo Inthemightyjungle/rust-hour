@@ -44,9 +44,10 @@ function resetStats(pl) { pl.shHits = 0; pl.shCool = 0; pl.score = 0; pl.shots =
 function clearField() { G.sn = null; G.tor = null; G.esc = null; G.bt = null; G.ts = 1; G.enemies = []; G.pending = []; G.picks = []; G.boss = null; G.friends = []; G.nades = []; G.fires = []; G.hold = null; G.say = null; G.lead = null; }
 
 // ---------- points: every area is worth a share of 10,000, split across what is in it ----------
-function award(pl, pts, x, y, label, colr, size) { pts = Math.round(pts); if (pts <= 0 || G.phase === 'lobby') return; pl.score += pts; if (label !== null) pop((label || '') + '+' + pts, x, y, colr || C.paper, size || 24); }
+const onRange = () => G.phase === 'lobby' || G.phase === 'train';      // the warm-up range and training: nothing counts
+function award(pl, pts, x, y, label, colr, size) { pts = Math.round(pts); if (pts <= 0 || onRange()) return; pl.score += pts; if (label !== null) pop((label || '') + '+' + pts, x, y, colr || C.paper, size || 24); }
 function penalty(pl, pts, x, y, label) {
-  if (G.phase === 'lobby') { pop(label, x, y, C.danger, 28); if (pl) pl.penSeq++; return; }
+  if (onRange()) { pop(label, x, y, C.danger, 28); if (pl) pl.penSeq++; return; }
   if (pl) { pl.score = Math.max(0, pl.score - pts); pl.penSeq++; }
   else { const a = active(); for (const p of a) p.score = Math.max(0, p.score - Math.round(pts / a.length)); }
   pop(label + '  -' + pts, x, y, C.danger, 30); Sfx.bad();
@@ -66,11 +67,12 @@ function toLobby() {
   spawnFriends(G.st.areas[0]);
   setPhase('lobby'); Sfx.music('calm'); Sfx.amb('jungle');
 }
-function startGame() {
+// a fresh run: scores, stats and the mission's tallies (again after training, which never counts)
+function resetRun() {
   for (const pl of G.players) resetStats(pl);
   G.mission = 0; G.stealth = 0; G.hvt = [0, 0]; G.hostHits = 0; G.nadesTotal = [0, 0]; G.civHits = 0; G.rescued = 8; G.route = ''; G.ch = null; G.detects = 0; G.hostLost = 0; G.bossBar = null;
-  clearField(); G.banner = null; Modes.startVote(); Sfx.go(); Sfx.music('calm');
 }
+function startGame() { resetRun(); clearField(); G.banner = null; Modes.startTrain(); Sfx.go(); Sfx.music('calm'); }
 function startStage(i) {
   loadStage(i); G.area = 0; const A = G.st.areas[0]; setCam(A.cx, A.cz); clearField(); G.results = null; G.banner = null; G.fade = 0;
   for (const pl of G.players) { pl.lives = 3; pl.downT = 0; pl.inv = 0; pl.combo = 0; }
@@ -143,6 +145,7 @@ function finishMission() {
 }
 function startPressed() {
   if (G.phase === 'lobby') { if (!active().length && G.onStartFallback) G.onStartFallback(); if (active().length) startGame(); }
+  else if (G.phase === 'train' && G.phaseT > .8) Modes.skipTrain();
   else if (G.phase === 'insert' && G.phaseT > 1.5) Modes.startBrief();
   else if ((G.phase === 'board' || G.phase === 'beach') && G.phaseT > 1) Modes.skip();
   else if (G.phase === 'brief' && G.phaseT > 1.5) startStage(1);
@@ -195,7 +198,7 @@ function fire(pl, nx, ny, w) {
   pl.kick = 1; (w === 1 ? Sfx.mg : w === 2 ? Sfx.sg : Sfx.shot)(.8);
   const [px, py] = panelCenter(pl);
   G.tracers.push({ x0: px, y0: py, x1: sx, y1: sy, t: 0, col, w: w === 2 ? 6 : 3 });
-  if (!live && G.phase !== 'lobby') { G.flashes.push({ x: sx, y: sy, t: 0, col, k: 1 }); return; }
+  if (!live && !onRange()) { G.flashes.push({ x: sx, y: sy, t: 0, col, k: 1 }); return; }
   if (live) pl.shots++;
   if (live && G.hold && !G.hold.alert) holdBroken(pl, sx, sy);
   let any = false, bossDmg = 0; const n = W.pellets || 1, assist = w === 2 ? (gun ? 8 : 2) : gun ? 16 : 3;
@@ -237,7 +240,7 @@ function killEnemy(e, crit, pl, qx, qy) {
   if (e.kind === 'z' && e.state === 'doze' && live) { G.obj.doze = 1; award(pl, 60, sx, sy - 140 * k, 'SILENT TAKEDOWN ', C.ok, 26); }
   if (e.K.hvt && live) { G.obj.hvt[0]++; G.hvt[0]++; pop('HIGH-VALUE TARGET', sx, sy - 150 * k, C.gold, 26); }
   if (e.K.drops) dropPick(P.x, P.y + 120, (e.spot ? e.spot.prop.z : P.z) - 70, (G.dropN++ & 1) + 1);
-  if (e.kind === 't') { sparks(sx, sy, 10, '#ffe6b0'); Sfx.clank(); e.state = 'fold'; e.t = 0; return; }
+  if (e.K.paper) { sparks(sx, sy, 10, '#ffe6b0'); Sfx.clank(); e.state = 'fold'; e.t = 0; return; }
   sparks(sx, sy, 10, '#ffd27a'); Sfx.down(); G.shake = Math.max(G.shake, .12);
   if (e.state === 'lock') G.lockCool = Math.max(G.lockCool, 1.2);
   e.state = 'down'; e.t = 0; e.fall = crit ? 1 : -1;
@@ -272,7 +275,7 @@ function damage(pl, from) {
   if (pl.inv > 0 || pl.downT > 0 || pl.gone) return;
   pl.dmgSeq++; pl.hurtT = .5; pl.inv = 1.5; pl.combo = 0; G.hurt = { col: PCOL[pl.slot], t: 1 }; G.shake = Math.max(G.shake, .7); Sfx.hurt();
   const [px, py] = panelCenter(pl);
-  if (G.phase === 'lobby') { pop('HIT! Aim off the screen to raise your shield', px, py - 34, C.amber, 24); return; }
+  if (onRange()) { pop('HIT! Aim off the screen to raise your shield', px, py - 34, C.amber, 24); return; }
   pl.lives--; pl.taken++; pl.score = Math.max(0, pl.score - PEN_HIT);
   if (pl.lives <= 0) { pl.downT = 4; pl.score = Math.max(0, pl.score - PEN_DOWN); pop('MEDIC! DOWN 4s  -' + PEN_DOWN, px, py - 34, C.danger, 28); }
   else pop('HIT!  -' + PEN_HIT, px, py - 34, C.danger, 28);
@@ -357,7 +360,7 @@ function spawnDrone(white) {
   if (white) say('SURVEILLANCE DRONE! TAKE IT DOWN!', 2.2); else say('DRONE! SHOOT IT DOWN!', 2);
 }
 function updateEnemies(dt) {
-  const live = (G.phase === 'play' && !(G.hold && !G.hold.alert)) || G.phase === 'lobby', n = active().length;
+  const live = (G.phase === 'play' && !(G.hold && !G.hold.alert)) || onRange(), n = active().length;
   const targets = G.players.filter(p => !p.gone && p.downT <= 0 && !p.cal && (p !== G.driver || G.bt)), shields = targets.filter(p => p.cover);
   let locks = 0; for (const e of G.enemies) if (e.state === 'lock') locks++;
   const maxLocks = Math.max(1, Math.ceil(n / 2)), lockMul = DIFF[G.diff].lock * (n <= 1 ? 1.1 : 1);
@@ -380,7 +383,7 @@ function updateEnemies(dt) {
     if (e.state === 'doze') { e.t -= dt; if (e.t <= 0) { e.state = 'up'; e.vis = 1; e.t = rnd(.8, 1.4); e.K = Object.assign({}, e.K, { doze: 0 }); pop('HE IS AWAKE!', Cam.project(ePose(e).x, 200, ePose(e).z)[0], Cam.project(ePose(e).x, 200, ePose(e).z)[1] - 40, C.danger, 26); } continue; }
     if (e.state === 'up') {
       e.t -= dt; e.shotT -= dt;
-      if (e.shotT <= 0 && e.kind !== 't') {       // covering fire: it never hurts, but it rattles off any shield that is up
+      if (e.shotT <= 0 && !e.K.paper && !(e.K.dummy && !(G.tr && G.tr.fire))) {       // covering fire: it never hurts, but it rattles off any shield that is up
         e.shotT = rnd(1, 2.2); e.fireFx = 1; const m = muzzle(e), [mx, my] = Cam.project(m[0], m[1], m[2]); Sfx.enemy(.45);
         if (shields.length && Math.random() < .75) blockShot(pick(shields), mx, my, true);
         else G.tracers.push({ x0: mx, y0: my, x1: rnd(0, VW), y1: VH + 40, t: 0, col: '#ffe6a0', w: 2 });
@@ -508,7 +511,7 @@ function updateBoss(dt) {
 function update(dt) {
   const rdt = dt; Modes.timeScale(rdt); dt *= G.ts;          // bullet time slows the world, not the players' hands
   G.time += dt; G.phaseT += rdt;
-  if (!['lobby', 'brief', 'debrief', 'vote', 'insert', 'board', 'beach', 'lvlclr'].includes(G.phase)) G.mission += rdt;
+  if (!['lobby', 'train', 'brief', 'debrief', 'vote', 'insert', 'board', 'beach', 'lvlclr'].includes(G.phase)) G.mission += rdt;
   const sorted = G.players.slice().sort((a, b) => a.slot - b.slot); sorted.forEach((p, i) => p.pi = i);
   for (const pl of G.players) {
     const k = 1 - Math.exp(-rdt / (pl.src === 'gun' ? (pl.relay ? .07 : STANDALONE ? .022 : .045) : .004));

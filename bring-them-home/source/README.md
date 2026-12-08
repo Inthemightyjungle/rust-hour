@@ -4,14 +4,18 @@ A light-gun rescue game for one big screen (21:9) and up to 6 phones. The phones
 
 ## The mission (about 6 to 9 minutes)
 
+0. **Training** (about half a minute, on the range; START skips it). Four quick drills, each on one card: SHOOT the targets; RED ARMBAND = HOSTILE (shoot the hostile, not the villagers); SHIELD + RELOAD (everyone raises their shield); HIDE FROM THE LIGHT (a guard's light sweeps toward the team: raise the bush before his eye meter fills). Nothing here counts toward the score.
 1. **Deployment vote.** Everyone shoots a panel: **BY AIR** (C-130) or **BY SEA** (speedboat). Most votes wins; a tie is a coin toss.
 2. **Insertion cutscene.**
    - By air: inside the C-130 under red light, the ramp opens, green light, the team jumps, parachutes over the jungle.
    - By sea: a rigid inflatable boat runs in to the beach, the team jumps off and runs up into the trees.
-   - Both end at the same spot, where the taskforce lead briefs the team: 8 hostages, don't shoot civilians or animals, engage only if they attack first, shields take 3 hits.
+   - Both land straight into Level 1. The rules were taught in training; the lead's first line is "RED ARMBANDS ONLY. CONTACT FRONT!"
 3. **Level 1, Jungle Recon** (dense rainforest): The Trail, The Creek, The Bunker (Heavy Gunner). More players means more hostiles in every wave.
 4. **Level 2, The Kampung** (stilt village at night):
-   - **Sneak in** (two areas). The team walks only while every player's shield is down. Raised, the shield is a grass bush. Sentries and CCTV cameras sweep visible sightlines across the ground; anyone whose bush is down when one passes over the team fills the detection meter.
+   - **Sneak in** (two areas, two watchers each). The team walks only while every player's shield is down. Raised, the shield is a grass bush.
+     - Each guard or camera throws a short, filled light on the ground, with a beam and a scan line running out from it. Guards turn between set directions and hold each look; patrols walk and stop at each end to look; cameras sweep.
+     - Every watcher has an eye meter over its head. It fills while the team is in its light with any bush down (faster up close) and drains while everyone hides. A full meter raises the alarm, and the people who saw the team show a red eye.
+     - An overhead map (top right) shows the lights, their meters, the team and the goal. The status line says what to do now: MOVING, LIGHT COMING: HIDE, SEEN!, IN THE LIGHT: STAY HIDDEN.
      - Unseen: the team slips past everyone and gets the stage's full score.
      - Detected: points are lost at once, the village wakes up, and every hostile has to be cleared before moving on.
    - **The door**: chains and padlocks. The guns become blowtorches: hold the trigger on a glowing ring to cut it. Eight cuts (4 padlocks, 4 links).

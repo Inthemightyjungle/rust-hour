@@ -122,11 +122,10 @@ const Modes = (() => {
 
   // ---------- 3. the briefing, on the ground where the jungle level starts ----------
   const BRIEF = ['LISTEN UP. EIGHT HOSTAGES ARE HELD IN A KAMPUNG NORTH OF HERE.', 'WE BRING ALL EIGHT HOME.', 'RULES OF ENGAGEMENT:', 'DO NOT SHOOT CIVILIANS. DO NOT SHOOT ANIMALS.', 'ENGAGE ONLY IF THEY ATTACK FIRST.', 'SHIELDS TAKE THREE HITS, THEN NEED TEN SECONDS.', 'MOVE OUT.'];
+  // the rules are taught in training now, so the landing goes straight into the jungle with one line on the radio
   function startBrief() {
     Sfx.motor(0); Sfx.wind(0); G.lightOv = null; G.noFar = false; G.fade = 0; G.say = null;
-    loadStage(1); G.area = 0; const A = G.st.areas[0]; setCam(A.cx, A.cz); clearField(); G.bus = null;
-    G.cut = { kind: 'brief', t: 0, line: -1, lead: { x: A.cx + 60, z: A.cz + 380 }, team: [{ look: 'tf', x: A.cx - 230, z: A.cz + 520, yaw: .4 }, { look: 'tf2', x: A.cx + 330, z: A.cz + 560, yaw: -.35 }] };
-    setPhase('brief'); Sfx.amb('jungle'); Sfx.music('calm'); G.white = .7;
+    startStage(1);
   }
   function updateBrief() {
     const cu = G.cut; if (!cu || cu.kind !== 'brief') return;
@@ -135,29 +134,55 @@ const Modes = (() => {
     if (cu.t > BRIEF.length * 2.3 + .6) startStage(1);
   }
 
-  // ---------- 4. sneaking: everyone lowers the bush to walk; raise it when a sightline sweeps over the team ----------
+  // ---------- 4. sneaking: everyone lowers the bush to walk; raise it when a light comes your way ----------
+  // Each watcher has an eye meter. It fills while the team is in its light and anyone's bush is down,
+  // faster up close, and drains while everyone hides. A full meter raises the alarm.
+  // Guards turn between set directions (seq), holding each one; patrols walk x..x1 and look along their walk,
+  // stopping at each end to look along lookA (at x) or lookB (at x1); cameras sweep steadily.
   function eyeCovers(e, x, z, a) {
     const dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz); if (d > e.range || d < 1) return false;
     return Math.abs(wrapA(Math.atan2(dx, dz) - a)) < e.half + Math.atan(110 / d);
   }
-  function beginSneak(A) {
-    const n = nPl();
-    G.sn = { eyes: A.eyes.filter(e => !e.min || n >= e.min).map(e => Object.assign({}, e, { a0: e.a, xa: e.x, dir: 1, mode: 'look', tm: 0, t: 0, av: 0, hot: 0 })), meter: 0, alarm: 0, walk: 0, end: A.cz + A.runTo, step: 0, seen: 0, soon: 0, waitOn: [] };
-    for (const e of G.sn.eyes) eyeStep(e, 0);
-    G.obj.sneak = 0; G.obj.list = A.objectives;
-    banner('SNEAK IN', 'Lower your bush to walk. Raise it when a sightline sweeps over you.', C.ok, 3.2, true);
-    say('STAY LOW. MOVE ONLY WHEN THEIR EYES ARE OFF US.', 3.6); Sfx.music('calm');
-  }
+  function mkEye(e) { const q = Object.assign({}, e, { xa: e.x, dir: 1, mode: 'look', tm: 0, t: 0, av: 0, sus: 0, in: 0, soon: 0 }); q.a = e.seq ? e.seq[0] : e.walk ? e.lookA : e.a; q.a0 = e.a; eyeStep(q, 0); return q; }
   function eyeStep(e, dt) {
-    e.t += dt; const a0 = e.a === undefined ? e.a0 : e.a; let tgt;
-    if (e.walk) {
+    e.t += dt; const a0 = e.a;
+    if (e.k === 'cam') e.a = e.a0 + e.sw * Math.sin(e.t * e.sp + e.ph);
+    else if (e.walk) {
+      let tgt;
       if (e.mode === 'walk') {
-        const tx = e.dir > 0 ? e.x1 : e.xa; e.x += Math.sign(tx - e.x) * e.walk * dt; tgt = (tx > e.x ? Math.PI / 2 : -Math.PI / 2) + Math.sin(e.t * 1.3) * .2;
+        const tx = e.dir > 0 ? e.x1 : e.xa; e.x += Math.sign(tx - e.x) * e.walk * dt; tgt = tx > e.x ? Math.PI / 2 : -Math.PI / 2;
         if (Math.abs(tx - e.x) <= e.walk * dt + 1) { e.x = tx; e.mode = 'look'; e.tm = 0; }
-      } else { e.tm += dt; tgt = e.look + Math.sin(e.tm * e.sp * 1.6) * e.sw; if (e.tm > e.pause) { e.mode = 'walk'; e.dir = -e.dir; } }
-      e.a = dt ? a0 + wrapA(tgt - a0) * Math.min(1, dt * 3.5) : tgt;
-    } else e.a = e.a0 + e.sw * Math.sin(e.t * e.sp + e.ph);
+      } else { e.tm += dt; tgt = (Math.abs(e.x - e.xa) < 2 ? e.lookA : e.lookB) + Math.sin(e.tm * 1.4) * .08; if (e.tm > e.pause) { e.mode = 'walk'; e.dir = -e.dir; } }
+      e.a = dt ? a0 + wrapA(tgt - a0) * Math.min(1, dt * 4) : tgt;
+    } else {
+      const per = e.hold + e.turn, n = e.seq.length, tt = ((e.t + (e.ph || 0)) % (per * n) + per * n) % (per * n), i = Math.floor(tt / per), k = tt - i * per, A0 = e.seq[i], B0 = e.seq[(i + 1) % n];
+      e.a = k < e.hold ? A0 : A0 + wrapA(B0 - A0) * ease(clamp((k - e.hold) / e.turn, 0, 1));
+    }
     e.av = dt > 0 ? wrapA(e.a - a0) / dt : 0;
+  }
+  // where an eye will be looking in k seconds
+  function eyeAhead(e, k) { const q = Object.assign({}, e); for (let s = 0; s < k - 1e-6; s += .1) eyeStep(q, Math.min(.1, k - s)); return q; }
+  // fill or drain every eye meter; returns the eye that has seen enough, if any
+  function watch(sn, ps, dt) {
+    const exposed = ps.filter(p => !p.cover).length, cx = G.cam.x, cz = G.cam.z; let spot = null;
+    sn.seen = 0; sn.soon = 0; sn.inLight = 0;
+    for (const e of sn.eyes) {
+      e.in = eyeCovers(e, cx, cz, e.a) ? 1 : 0; e.soon = 0;
+      if (e.in) sn.inLight = 1;
+      if (e.in && exposed) {
+        const d = Math.hypot(cx - e.x, cz - e.z), near = 1.5 - clamp(d / e.range, 0, 1);
+        e.sus = Math.min(1, e.sus + dt * near * (.6 + .4 * exposed / Math.max(1, ps.length)) * (sn.rate || 1)); sn.seen = 1;
+      } else e.sus = Math.max(0, e.sus - dt * (e.in ? .5 : .32));
+      if (!e.in) for (const k of [.35, .7, 1.05]) { const q = eyeAhead(e, k); if (eyeCovers(q, cx, cz, q.a)) { e.soon = k; sn.soon = 1; break; } }
+      if (e.sus >= 1 && !spot) spot = e;
+    }
+    return spot;
+  }
+  function beginSneak(A) {
+    G.sn = { eyes: A.eyes.filter(e => !e.min || nPl() >= e.min).map(mkEye), alarm: 0, walk: 0, end: A.cz + A.runTo, step: 0, seen: 0, soon: 0, waitOn: [] };
+    G.obj.sneak = 0; G.obj.list = A.objectives;
+    banner('SNEAK IN', 'Bush up: hidden.  Bush down: the team moves.', C.ok, 2.4, true);
+    say('STAY LOW. WATCH THEIR EYES.', 2.2); Sfx.music('calm');
   }
   function playSneak(A, dt) {
     const sn = G.sn;
@@ -166,44 +191,83 @@ const Modes = (() => {
       if (!G.enemies.some(alive) && !sn.pend.length && G.phaseT > 1) areaCleared();
       return;
     }
-    const ps = ready(), hidden = ps.filter(p => p.cover), exposed = ps.length - hidden.length, cx = G.cam.x, cz = G.cam.z;
+    const ps = ready(), hidden = ps.filter(p => p.cover), cz = G.cam.z;
     sn.walk = ps.length > 0 && hidden.length === 0; sn.waitOn = hidden.length && hidden.length < ps.length ? hidden : [];
     if (sn.walk && cz < sn.end) { const v = 300; G.cam.z = Math.min(sn.end, cz + v * dt); sn.step += dt; G.cam.y = CAM_Y + Math.abs(Math.sin(sn.step * 5.5)) * 6 - 2; G.cam.yaw = Math.sin(sn.step * 2.75) * .01; }
     else G.cam.y += (CAM_Y - (hidden.length === ps.length ? 26 : 0) - G.cam.y) * Math.min(1, dt * 6);
-    const seen = sn.eyes.filter(e => eyeCovers(e, cx, cz, e.a));
-    sn.seen = seen.length > 0;
-    sn.soon = !sn.seen && sn.eyes.some(e => [.3, .6, .9].some(k => eyeCovers(e, cx, cz, e.a + e.av * k)));
-    for (const e of sn.eyes) e.hot = Math.max(0, e.hot - dt * 2);
-    if (sn.seen && exposed) { sn.meter += dt * 2.2 * Math.sqrt(exposed / Math.max(1, ps.length)); for (const e of seen) e.hot = 1; }
-    else sn.meter = Math.max(0, sn.meter - dt * .3);
+    const spot = watch(sn, ps, dt);
     if (sn.seen || sn.soon) for (const p of ps) if (!p.cover) p.warn = .25;
-    if (sn.meter >= 1) { alarm(A); return; }
+    if (spot) { alarm(A, spot); return; }
     if (G.cam.z >= sn.end - 1 && !sn.done) {
       sn.done = 1; G.obj.sneak = 1; G.stealth += 100;
       const a = live(), pts = Math.round(A.pool / Math.max(1, a.length));
       for (const p of a) award(p, pts, null, null, null);
-      banner('UNSEEN', '+' + A.pool + '  ·  Full marks for this stage.', C.ok, 2.4, true); Sfx.good(); say('NICE AND QUIET.', 2);
+      banner('UNSEEN', '+' + A.pool + '  ·  Full marks.', C.ok, 2, true); Sfx.good(); say('NICE AND QUIET.', 1.6);
       areaCleared();
     }
   }
-  function alarm(A) {
-    const sn = G.sn, n = nPl(); sn.alarm = 1; sn.meter = 1; sn.pend = []; G.detects = (G.detects || 0) + 1; G.obj.sneak = -1;
+  function alarm(A, spot) {
+    const sn = G.sn, n = nPl(); sn.alarm = 1; sn.pend = []; G.detects = (G.detects || 0) + 1; G.obj.sneak = -1;
     penalty(null, Math.round(A.pool * .25), VW / 2, 330, 'DETECTED!');
-    banner('DETECTED!', 'Fight your way out. Clear them all to move on.', C.danger, 2.4, true); Sfx.siren(); Sfx.music('hot'); say('CONTACT! WEAPONS FREE!', 2);
-    // the sentries that were watching turn and fight; the cameras become targets; more come running out of the huts
+    banner('DETECTED!', 'Clear them to move on.', C.danger, 2, true); Sfx.siren(); Sfx.music('hot'); say('CONTACT! WEAPONS FREE!', 1.6);
+    // the watchers turn and fight; cameras become targets; a small squad comes running out of the huts
     let w = 0, cams = 0;
     for (const e of sn.eyes) {
       if (e.k === 'cam') { cams++; G.enemies.push({ cam: true, x: e.x, y: e.y, z: e.z, n: cams, on: true, state: 'on', t: rnd(TAU), hp: 1, flash: 0, K: { w: .8, hp: 1 }, kind: 'cam' }); w += .8; continue; }
-      if (onScreen(e.x, e.z)) { const f = foe('n', e.x, e.z); f.state = 'in'; f.vis = .5; } else runner('n', [e.x, e.z], viewSpot(e.x, e.z)); w += 1;
+      let f; if (onScreen(e.x, e.z)) { f = foe('n', e.x, e.z); f.state = 'in'; f.vis = .5; } else f = runner('n', [e.x, e.z], viewSpot(e.x, e.z)); f.alertT = 4; w += 1;
     }
-    const cx = G.cam.x, cz = G.cam.z, extra = 3 + extraFor(n);
+    const cx = G.cam.x, cz = G.cam.z, extra = 1 + extraFor(n);
     for (let i = 0; i < extra; i++) {
-      const side = i % 2 ? 1 : -1, from = [cx + side * rnd(1300, 1700), cz + rnd(1500, 2400)], to = [cx + side * rnd(180, 650), cz + rnd(1100, 1900)], kind = i === 2 ? 'x' : 'g';
-      sn.pend.push({ d: .6 + i * .5, f: () => runner(kind, from, to) }); w += KIND[kind].w;
+      const side = i % 2 ? 1 : -1, from = [cx + side * rnd(1300, 1700), cz + rnd(1500, 2400)], to = [cx + side * rnd(180, 650), cz + rnd(1100, 1900)], kind = i === 1 ? 'x' : 'g';
+      sn.pend.push({ d: .6 + i * .6, f: () => { runner(kind, from, to).alertT = 4; } }); w += KIND[kind].w;
     }
     G.unit = A.pool * .55 / Math.max(1, w);
     G.obj.cctv = [0, cams]; G.obj.list = A.objectives.concat([['clear', 'Clear the alarm squad']], cams ? [['cctv', 'Shoot out the cameras']] : []);
     for (const p of G.players) p.cover = false;
+  }
+
+  // ---------- 0. training on the range before deployment: four short drills, about half a minute ----------
+  const TRAIN = [
+    { k: 'shoot', t: 'SHOOT', s: 'Point at a target. Pull the trigger.', max: 12 },
+    { k: 'friend', t: 'RED ARMBAND = HOSTILE', s: 'Shoot the hostile. Never villagers, hostages or animals.', max: 12 },
+    { k: 'shield', t: 'SHIELD + RELOAD', s: 'Raise your shield: it blocks 3 hits and reloads you.', max: 10 },
+    { k: 'hide', t: 'HIDE FROM THE LIGHT', s: 'In the village your shield is a bush. Raise it when the light comes.', max: 19 },
+  ];
+  function startTrain() {
+    loadStage(0); G.area = 0; setCam(0, 0); clearField(); G.bus = null; G.lightOv = null; G.noFar = false; G.cut = null; G.sn = null; G.vote = null;
+    G.tr = { i: -1, t: 0, okT: 0, fails: 0, fire: 0 };
+    setPhase('train'); Sfx.amb('jungle'); trainStep(0);
+  }
+  function trainStep(i) {
+    const T = G.tr; T.i = i; T.t = 0; T.okT = 0; T.fire = 0; T.seenOnce = 0;
+    for (const e of G.enemies) if (e.state !== 'dead') { e.state = 'fold'; e.t = 0; }
+    G.sn = null; for (const p of G.players) { p.trCv = 0; p.cover = false; }
+    const S = TRAIN[i]; if (!S) return;
+    if (S.k === 'shoot') { for (const k of [0, 3, 6].concat(nPl() > 3 ? [1, 4] : [])) spawn(k, 'tt'); }
+    else if (S.k === 'friend') { spawn(6, 'tg'); spawn(0, 'tc'); spawn(1, 'tc2'); }
+    else if (S.k === 'shield') { const e = spawn(6, 'tg'); T.fire = 1; if (e) e.shotT = 1.2; }
+    else if (S.k === 'hide') G.sn = { train: 1, eyes: [mkEye({ k: 'guard', x: -650, z: 1350, seq: [.5, 2.69], hold: 2.1, turn: .9, ph: 0, half: .3, range: 1650 })], alarm: 0, walk: 0, seen: 0, soon: 0, waitOn: [], rate: .85 };
+    Sfx.tick();
+  }
+  function trainOk(msg) { const T = G.tr; if (T.okT) return; T.okT = .001; T.msg = msg || 'GOOD!'; Sfx.good(); }
+  function endTrain() { G.tr = null; G.sn = null; resetRun(); startVote(); }
+  function updateTrain(dt) {
+    const T = G.tr; if (!T) return;
+    T.t += dt;
+    if (T.okT) { T.okT += dt; if (T.okT > 1.1) { if (T.i + 1 < TRAIN.length) trainStep(T.i + 1); else endTrain(); } return; }
+    const S = TRAIN[T.i], ps = ready();
+    if (S.k === 'shoot') { if (T.t > .8 && !G.enemies.some(e => e.kind === 'tt' && e.state !== 'dead' && e.state !== 'down' && e.state !== 'fold')) trainOk(); }
+    else if (S.k === 'friend') { if (T.t > .8 && !G.enemies.some(e => e.kind === 'tg' && e.state !== 'dead' && e.state !== 'down' && e.state !== 'fold')) trainOk(); }
+    else if (S.k === 'shield') { for (const p of ps) if (p.cover) p.trCv += dt; if (ps.length && ps.every(p => p.trCv >= .6)) trainOk('SHIELDS UP!'); }
+    else if (S.k === 'hide') {
+      const sn = G.sn, e = sn.eyes[0], spot = watch(sn, ps, dt);
+      if (sn.seen || sn.soon) for (const p of ps) if (!p.cover) p.warn = .25;
+      if (spot) { e.sus = 0; T.fails++; const q = Cam.project(e.x, 230, e.z); pop('SEEN! TRY AGAIN', q[0], q[1] - 70, C.danger, 30); Sfx.siren(); T.held = 0; if (T.fails >= 2) trainOk('KEEP PRACTISING'); }
+      if (e.in) T.held = (T.held || 0) + dt;
+      else if (T.held > 1.2) trainOk('UNSEEN!');
+      else T.held = 0;
+    }
+    if (!T.okT && T.t > S.max) trainOk('MOVING ON');
   }
 
   // ---------- 5. the blowtorch: guns become torches; cut the 4 padlocks and 4 weak links ----------
@@ -215,8 +279,8 @@ const Modes = (() => {
     add(-74, 58, 74, 58, 1); add(-74, -48, 74, -48, 1); add(-62, -40, -62, 50, 0); add(62, -40, 62, 50, 0);
     G.tor = { pts, links, bits: [], t: 0, done: 0, cuts: 0, door: A.door };
     G.obj.cut = [0, pts.length]; G.unit = A.pool / pts.length;
-    banner('CUT THE LOCKS', 'Your guns are blowtorches now. Hold the trigger on a glowing ring.', C.amber, 3.2, true);
-    say('TORCHES OUT. CUT EVERY LOCK AND LINK.', 3); Sfx.music('calm');
+    banner('CUT THE LOCKS', 'Hold the trigger on each glowing ring.', C.amber, 2.2, true);
+    say('TORCHES OUT.', 1.6); Sfx.music('calm');
   }
   function playTorch(A, dt, rdt) {
     const T = G.tor; T.t += rdt;
@@ -274,8 +338,8 @@ const Modes = (() => {
     const n = nPl(), plan = [0, 1, 2, 3].map(w => 3 + w + extraFor(n));
     G.esc = { wave: -1, plan, gap: 1.6, run: null, pend: [], t: 0, moved: 0 };
     G.unit = A.pool / (plan.reduce((s, v) => s + v, 0) * 1.08); G.obj.esc = [0, plan.length]; G.obj.r0 = G.rescued;
-    banner('FALL BACK TO THE BUS', 'Hold them off. Hostages may run through your fire: do not hit them.', C.amber, 3, true);
-    say('THEY ARE RIGHT BEHIND US! FALL BACK!', 3);
+    banner('FALL BACK TO THE BUS', "Hostages will run across. Don't hit them.", C.amber, 2.2, true);
+    say('FALL BACK!', 1.6);
   }
   function escWave() {
     const E = G.esc, w = E.wave, n = E.plan[w], cx = G.cam.x, cz = G.cam.z;
@@ -434,7 +498,7 @@ const Modes = (() => {
     const c = addCar('tech', false, [0, 1450]); c.boss = 1; c.s = ch.s + 5400; c.v = ch.v - 400;
     ch.boss = { car: c, hp, max: hp, state: 'arrive', t: 0, flash: 0, shots: 0, arm: -.5, fire: 0, next: 'sweep', wait: 1.5, cycle: 0 };
     G.bossBar = { name: 'HOSTILE LEADER', hp, max: hp, state: 'idle' }; G.hvt[1]++;
-    banner('HOSTILE LEADER', 'Shields up when he sweeps. Shoot his RPGs down.', C.danger, 3, true); say('THAT IS HIM! THE TECHNICAL, DEAD AHEAD!', 2.6); Sfx.siren();
+    banner('HOSTILE LEADER', 'Shield his sweeps. Shoot his RPGs.', C.danger, 2.2, true); say('THAT IS HIM! THE TECHNICAL, DEAD AHEAD!', 2.6); Sfx.siren();
   }
   function bossP() { const b = G.ch.boss, c = b.car, [x, z] = carPos(c); return { x, y: 105 + c.y, z: z - 50 }; }
   function bossMuzzle() { const c = G.ch.boss.car, [x, z] = carPos(c); return [x, 224 + c.y, z - 330]; }
@@ -464,7 +528,7 @@ const Modes = (() => {
     const ch = G.ch, b = ch.boss, N = 8 + (ch.n - 1), c = b.car, rel = c.s - ch.s;
     b.state = 'rpg'; b.t = 0;
     G.bt = { t: 0, dur: 4, k: .2 }; Sfx.slowmo(); Sfx.whoosh();
-    banner('RPG!', 'Bullet time: shoot every rocket down!', C.danger, 1.8, true);
+    banner('RPG!', 'Shoot them down!', C.danger, 1.6, true);
     for (let i = 0; i < N; i++) {
       const fromBoss = i % 3 !== 2, x0 = fromBoss ? c.x + rnd(-60, 60) : pick([-1, 1]) * rnd(650, 1050), r0 = fromBoss ? rel - 300 : rnd(1100, 2400);
       ch.rockets.push({ x0, y0: fromBoss ? 232 : rnd(80, 380), r0, x1: ch.x + rnd(-170, 170), y1: rnd(170, 330), r1: 240, t: -i / N * .2, T: rnd(.5, .58), arc: rnd(30, 140) });
@@ -574,10 +638,11 @@ const Modes = (() => {
 
   // ---------- what update() and the shooting code call ----------
   return {
-    startVote, startInsert, startBrief, startBoard, startRescue, BRIEF, VOTE, voteRect, eyeCovers, rocketPos, carPos, bendX, CAR, bossP, bossMuzzle, mixLight,
+    startVote, startTrain, startInsert, startBrief, startBoard, startRescue, BRIEF, VOTE, TRAIN, skipTrain() { if (G.tr) endTrain(); }, voteRect, eyeCovers, rocketPos, carPos, bendX, CAR, bossP, bossMuzzle, mixLight,
     // the mode a phone should show
     md() {
       if (G.phase === 'vote') return 'vote';
+      if (G.phase === 'train') return G.sn ? 'sneak' : '';
       if (G.phase !== 'play') return '';
       if (G.tor) return 'torch';
       if (G.sn && !G.sn.alarm) return 'sneak';
@@ -613,6 +678,7 @@ const Modes = (() => {
     // runs every frame whatever the phase
     after(dt, rdt) {
       for (const e of G.enemies) {
+        if (e.alertT) e.alertT = Math.max(0, e.alertT - rdt);
         if (!e.fr || e.car) continue;
         if (e.state === 'run' && e.go) {
           const dx = e.go[0] - e.fr.x, dz = e.go[1] - e.fr.z, d = Math.hypot(dx, dz), st = e.spd * dt;
@@ -638,6 +704,7 @@ const Modes = (() => {
     },
     phase(ph, dt, rdt) {
       if (ph === 'vote') { updateVote(rdt); return true; }
+      if (ph === 'train') { updateTrain(rdt); return true; }
       if (ph === 'insert') { const cu = G.cut; cu.t = G.phaseT; (cu.kind === 'air' ? updateAir : updateSea)(cu, cu.t, rdt); return true; }
       if (ph === 'brief') { updateBrief(); return true; }
       if (ph === 'board') { updateBoard(rdt); return true; }

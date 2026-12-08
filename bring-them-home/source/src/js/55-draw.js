@@ -49,7 +49,7 @@ function draw3D(w, h) {
     if (e.cam) { GL.draw(Models.cctv, A, { m: M4.trs(e.x, e.y, e.z, 1.3, e.on ? 0 : .5, e.on ? -.25 : -.6, e.on ? Math.sin(e.t * .6) * .6 : .3), fog, tint }); continue; }
     if (e.vis <= .01) continue;
     const P = ePose(e);
-    if (e.kind === 't') { GL.draw(Models.target, A, { m: M4.trs(P.x, 0, P.z, 1, 0, (1 - easeOut(clamp(e.vis, 0, 1))) * Math.PI / 2, 0), fog, tint }); continue; }
+    if (e.K.paper) { GL.draw(Models.target, A, { m: M4.trs(P.x, 0, P.z, 1, 0, (1 - easeOut(clamp(e.vis, 0, 1))) * Math.PI / 2, 0), fog, tint }); continue; }
     let look = e.K.look; if (e.kind === 'z' && e.state !== 'doze') look = 'g';
     if (e.state === 'down') { const k = clamp(e.t / .55, 0, 1); P.rx = k * 1.35; P.y -= k * 30; }
     if (e.state === 'doze') P.tilt = Math.sin(t * 1.3 + e.ph) * .03;
@@ -297,7 +297,7 @@ function drawHUD(c) {
     atxt(c, 'WARM-UP RANGE', VW - 34, 104, 44, '#fff6d8', { al: 'right', col2: C.gold });
     txt(c, 'Nothing here counts. Try your aim, grab a weapon crate, then press START.', VW - 34, 138, '600 22px ' + UIF, C.paper, 'right');
   }
-  const showPanels = lobby || inMission || G.phase === 'vote';
+  const showPanels = lobby || inMission || G.phase === 'vote' || G.phase === 'train';
   if (showPanels) { for (const pl of G.players) drawPanel(c, pl); drawJoinPlate(c); }
   if (G.phase === 'brief') drawBrief(c);
   if (G.phase === 'intro') {
