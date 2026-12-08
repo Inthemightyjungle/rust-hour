@@ -43,8 +43,16 @@ const fs = require('fs');
           if (e) { const P = ePose(e), q = e.K.paper ? [P.x, 130, P.z] : chest(e), [sx, sy] = Cam.project(q[0], q[1], q[2]); fire(pl, sx / VW, sy / VH, 0); }
         }
       }
+      // the canopy: aim at the next ring (or the smoke) so the team steers there
+      const chute = G.cut && G.cut.play === 'chute' && G.phase === 'play';
+      if (chute) {
+        const cu = G.cut, g = cu.gates.find(q => !q.st), q = g ? Cam.project(g.x, g.y, g.z) : Cam.project(cu.lz.x, -7996, cu.lz.z), tx = q[2] > 0 ? q[0] / VW : .5;
+        for (const pl of pls) { pl.seen = performance.now(); pl.tx = pl.x = clamp(.5 + (tx - .5) * (disc ? 1.6 : -1), 0, 1); }
+        stat.rings = cu.rings + '/' + cu.gates.length; stat.lz = G.obj.lz; stat.lzd = Math.round(Math.abs(G.cam.x - cu.lz.x));
+      }
+      if (G.cut && G.cut.play === 'drift') stat.drift = (stat.drift || 0) + dt;
       const ch = G.ch;
-      for (const pl of (G.phase === 'train' ? [] : pls)) {
+      for (const pl of (G.phase === 'train' || chute ? [] : pls)) {
         pl.seen = performance.now();
         let want = pl.warn > 0 && Math.random() < .9 && !(G.ch && G.ch.rockets.length);
         if (G.sn && !G.sn.alarm && G.phase === 'play') want = disc ? (G.sn.seen || G.sn.eyes.some(e => Modes.eyeCovers(e, G.cam.x, G.cam.z, e.a + e.av * .3))) : Math.random() < .3;

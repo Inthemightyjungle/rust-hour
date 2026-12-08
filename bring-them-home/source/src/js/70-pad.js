@@ -23,9 +23,9 @@ const Pad = (() => {
   function paintAmmo() {
     const pips = $('ammoPips'); if (pips.childElementCount !== 9) { pips.textContent = ''; for (let i = 0; i < 9; i++) pips.appendChild(document.createElement('i')); }
     [...pips.children].forEach((el, i) => el.className = i < S.am ? '' : 'off');
-    const W = WEAPONS[S.w], noGun = !cal && (md === 'sneak' || (driving && md === 'chase')), torch = !cal && md === 'torch', empty = !S.w && S.am <= 0 && !torch && md !== 'vote';
+    const W = WEAPONS[S.w], noGun = !cal && (md === 'sneak' || md === 'chute' || (driving && md === 'chase')), torch = !cal && md === 'torch', empty = !S.w && S.am <= 0 && !torch && md !== 'vote';
     $('bFire').classList.toggle('empty', empty || noGun); $('bFire').classList.toggle('special', (!!S.w || torch) && !cal); pips.hidden = !!S.w || !!cal || torch || noGun;
-    $('fireTxt').textContent = cal ? 'SHOOT' : torch ? 'TORCH' : md === 'sneak' ? 'HOLD FIRE' : noGun ? 'DRIVING' : md === 'vote' ? 'VOTE' : empty ? 'EMPTY' : S.w ? W.name : 'FIRE';
+    $('fireTxt').textContent = cal ? 'SHOOT' : torch ? 'TORCH' : md === 'sneak' ? 'HOLD FIRE' : md === 'chute' ? 'STEER' : noGun ? 'DRIVING' : md === 'vote' ? 'VOTE' : empty ? 'EMPTY' : S.w ? W.name : 'FIRE';
     $('fireSub').textContent = cal ? 'the ' + ['', 'TOP-LEFT', 'BOTTOM-RIGHT', 'MIDDLE'][cal] + ' target on the big screen' : torch ? 'hold it on a glowing ring' : md === 'sneak' ? 'sneaking: shots would give you away'
       : noGun ? 'point left and right to steer' : md === 'vote' ? 'shoot AIR or SEA on the big screen' : empty ? 'aim off the screen to reload'
       : S.w ? S.wa + ' left' + (W.auto ? ': hold to fire' : ': wide spread') : S.am + (S.am === 1 ? ' round' : ' rounds');
@@ -138,7 +138,8 @@ const Pad = (() => {
         : phase === 'beach' ? 'Mission success!'
         : down ? 'MEDIC! Back in ' + down + '.'
         : toast && Date.now() < toastT ? toast
-        : md === 'sneak' ? (warn && !S.cv ? 'HIDE! A light is on you: ' + (mode === 'motion' ? 'aim off the screen' : 'hold HIDE') + '.' : S.cv ? 'Hidden. ' + (phase === 'train' ? 'Stay down while the light is on you.' : 'The team only moves when every bush is down.') : (phase === 'train' ? 'When the light comes toward you, ' : 'Walking. When a light comes your way, ') + (mode === 'motion' ? 'aim off the screen' : 'hold HIDE') + '.')
+        : md === 'sneak' ? (warn && !S.cv ? 'HIDE! A light is on you: ' + (mode === 'motion' ? 'aim off the screen' : 'hold HIDE') + '.' : S.cv ? 'Hidden. ' + (phase === 'train' ? 'Stay down while the light is on you.' : 'The team only moves when every bush is down.') : (phase === 'train' ? 'When the light comes toward you, ' : 'Moving. When a light comes your way, ') + (mode === 'motion' ? 'aim off the screen' : 'hold HIDE') + '.')
+        : md === 'chute' ? 'STEER THE CANOPY: point left and right with everyone. Fly through the rings and land on the orange smoke.'
         : md === 'torch' ? 'BLOWTORCH: point at a glowing ring on the chains and hold the trigger to cut it.'
         : driving && md === 'chase' ? (S.cv ? 'Hands off the wheel! The bus holds its line.' : 'YOU ARE DRIVING. Point left and right to steer. Keep the bus on the road.')
         : md === 'bt' ? 'BULLET TIME! Shoot the rockets down!'

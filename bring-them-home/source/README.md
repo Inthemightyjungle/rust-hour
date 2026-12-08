@@ -6,10 +6,10 @@ A light-gun rescue game for one big screen (21:9) and up to 6 phones. The phones
 
 0. **Training** (about half a minute, on the range; START skips it). Four quick drills, each on one card: SHOOT the targets; RED ARMBAND = HOSTILE (shoot the hostile, not the villagers); SHIELD + RELOAD (everyone raises their shield); HIDE FROM THE LIGHT (a guard's light sweeps toward the team: raise the bush before his eye meter fills). Nothing here counts toward the score.
 1. **Deployment vote.** Everyone shoots a panel: **BY AIR** (C-130) or **BY SEA** (speedboat). Most votes wins; a tie is a coin toss.
-2. **Insertion cutscene.**
-   - By air: inside the C-130 under red light, the ramp opens, green light, the team jumps, parachutes over the jungle.
-   - By sea: a rigid inflatable boat runs in to the beach, the team jumps off and runs up into the trees.
-   - Both land straight into Level 1. The rules were taught in training; the lead's first line is "RED ARMBANDS ONLY. CONTACT FRONT!"
+2. **Deployment** (playable, about 20–30 s; mission time does not run).
+   - **By air: steer the canopy.** Inside the C-130 under red light, the ramp opens, green light, the team jumps. Once the canopy opens, everyone's aim, averaged, steers the chute left and right (a steering bar shows each player's aim). Fly through 6 gold rings on the way down (+40 each) and land on the orange smoke: PERFECT (+160), GOOD (+80) or OFF TARGET.
+   - **By sea: paddle in under the searchlights.** A fast run in before dawn, then engine off. Shields down: the team paddles. Shield up: everyone gets down in the boat. A patrol boat's searchlight and a sentry on the beach sweep the water, with the same eye meters, lights and overhead map as the village. Unseen: +400 and full stealth. Spotted: the patrol boat comes in and its crew must be shot, then the boat runs for the beach. First light comes up as they land.
+   - Both go straight into Level 1. The rules were taught in training; the lead's first line is "RED ARMBANDS ONLY. CONTACT FRONT!"
 3. **Level 1, Jungle Recon** (dense rainforest): The Trail, The Creek, The Bunker (Heavy Gunner). More players means more hostiles in every wave.
 4. **Level 2, The Kampung** (stilt village at night):
    - **Sneak in** (two areas, two watchers each). The team walks only while every player's shield is down. Raised, the shield is a grass bush.

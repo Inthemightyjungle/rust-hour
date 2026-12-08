@@ -131,7 +131,7 @@ const Host = (() => {
   function localFire() {
     const m = mouse, now = performance.now(); if (!m || m.cover || m.downT > 0 || G.paused || now < m.nextShot) return;
     m.x = m.tx; m.y = m.ty;
-    const md = Modes.md(); if (md === 'torch' || md === 'sneak' || md === 'vote' || (G.ch && m === G.driver && !G.bt)) { fire(m, m.x, m.y, 0); return; }     // no rounds used: a vote, the torch, sneaking, driving
+    const md = Modes.md(); if (md === 'torch' || md === 'sneak' || md === 'vote' || md === 'chute' || (G.ch && m === G.driver && !G.bt)) { fire(m, m.x, m.y, 0); return; }     // no rounds used: a vote, the torch, sneaking, driving
     let w = m.weapon && m.wLeft > 0 ? m.weapon : 0; m.weapon = w;
     if (!w && m.ammo <= 0) { m.trig = false; Sfx.empty(); const [px, py] = panelCenter(m); pop('EMPTY: move the mouse off the game, or hold Space', px, py - 34, C.amber, 22, true); return; }
     if (w) { m.wLeft--; if (m.wLeft <= 0) { m.weapon = 0; } } else m.ammo--;

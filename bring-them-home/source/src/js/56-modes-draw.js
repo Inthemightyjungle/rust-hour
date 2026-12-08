@@ -10,7 +10,7 @@
   // ---------- 3D, drawn in the opaque pass after the world ----------
   function draw3D(fog, t) {
     const cu = G.cut;
-    if (cu && G.phase === 'insert' && cu.kind === 'air') {
+    if (cu && (G.phase === 'insert' || cu.play) && cu.kind === 'air') {
       GL.draw(Models.ramp, A(), { m: M4.trs(0, 0, 1100, 1, 0, cu.ramp, 0), fog });
       GL.draw(Models.upDoor, A(), { m: M4.trs(0, 332, 1100, 1, 0, cu.door, 0), fog });
       for (const m of cu.team) {
@@ -18,9 +18,11 @@
         human(m.look, m.x, m.y, m.z, m.yaw, { run: m.run, arm: m.out ? -1.2 : -.9, fog, ph: m.ph });
       }
     }
-    if (cu && G.phase === 'insert' && cu.kind === 'sea') {
+    if (cu && (G.phase === 'insert' || cu.play) && cu.kind === 'sea') {
       const b = cu.boat; GL.draw(Models.boat, A(), { m: M4.trs(b.x, cu.bob - 6, b.z, 1, 0, cu.pitch || 0, 0), fog });
-      for (const m of cu.team) human(m.look, m.x, m.y, m.z, m.yaw, { run: m.run, arm: -.9, fog, ph: m.ph });
+      for (const m of cu.team) human(m.look, m.x, m.y, m.z, m.yaw, { run: m.run, arm: m.paddle ? -.55 + Math.sin(G.time * 5 + m.ph) * .35 : -.9, fog, ph: m.ph });
+      const P = cu.patrol;      // the hostile patrol boat and its searchlight
+      if (P && P.alive) { const bob = Math.sin(G.time * 2.1 + 1) * 4; GL.draw(Models.boat, A(), { m: M4.trs(P.x, bob - 6, P.z, 1.15, 0, Math.sin(G.time * 1.7) * .02, P.yaw), fog, mul: [.62, .6, .58] }); GL.draw(Models.lamp, A(), { m: M4.trs(P.x + Math.sin(P.yaw) * 120, 130, P.z + Math.cos(P.yaw) * 120, 2.4, 0, 0, 0), fog: 0 }); }
     }
     if (cu && G.phase === 'brief') {
       human('lead', cu.lead.x, 0, cu.lead.z, Math.sin(t * .6) * .06, { arm: cu.line === 2 || cu.line === 4 ? -.4 : -.95, fog });
@@ -42,7 +44,8 @@
     if (sn && !sn.alarm) for (const e of sn.eyes) {
       const tn = e.sus > .05 ? [1, .35, .15, e.sus * .45] : null;
       if (e.k === 'cam') GL.draw(Models.cctv, A(), { m: M4.trs(e.x, e.y, e.z, 1.3, 0, -.25, yawOf(e.a)), fog, tint: tn });
-      else human('n', e.x, 0, e.z, yawOf(e.a), { arm: -.5, walk: e.walk && e.mode === 'walk', ph: e.x * .01, fog, tint: tn });
+      else if (e.k === 'boat') human('n', e.x - 40, 26, e.z, yawOf(e.a), { arm: -.5, fog, tint: tn });
+      else human('n', e.x, e.z > 0 && G.sn.sea ? 4 + Math.min(e.z, 1200) * .02 : 0, e.z, yawOf(e.a), { arm: -.5, walk: e.walk && e.mode === 'walk', ph: e.x * .01, fog, tint: tn });
     }
     const T = G.tor;
     if (T) {
@@ -100,8 +103,8 @@
 
   // ---------- 2D ----------
   const isCut = () => ['insert', 'brief', 'board', 'beach'].includes(G.phase);
-  function poly3(c, P, fill, stroke, lw) {
-    const f = Cam.f, p = Cam.p, D = q => (q[0] - p[0]) * f[0] + (q[1] - p[1]) * f[1] + (q[2] - p[2]) * f[2] - 60, out = [];
+  function poly3(c, P, fill, stroke, lw, near) {
+    const f = Cam.f, p = Cam.p, nr = near || 60, D = q => (q[0] - p[0]) * f[0] + (q[1] - p[1]) * f[1] + (q[2] - p[2]) * f[2] - nr, out = [];
     for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], da = D(a), db = D(b); if (da >= 0) out.push(a); if ((da >= 0) !== (db >= 0)) { const t = da / (da - db); out.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]); } }
     if (out.length < 3) return;
     c.beginPath(); out.forEach((q, i) => { const s = Cam.project(q[0], q[1], q[2]); if (i) c.lineTo(s[0], s[1]); else c.moveTo(s[0], s[1]); }); c.closePath();
@@ -196,13 +199,18 @@
     const N = 16, R = e.range, wedge = (r0, r1) => { const P = []; for (let i = 0; i <= N; i++) { const q = e.a - e.half + 2 * e.half * i / N; P.push([e.x + Math.sin(q) * r1, 3, e.z + Math.cos(q) * r1]); } for (let i = N; i >= 0; i--) { const q = e.a - e.half + 2 * e.half * i / N; P.push([e.x + Math.sin(q) * r0, 3, e.z + Math.cos(q) * r0]); } return P; };
     // drawn over the 3D picture on the overlay canvas, so plain see-through paint (additive paint would barely show here)
     // first the beam itself, from the torch or the lens down to the ground, so the light has height from eye level
-    const src = [e.x, e.k === 'cam' ? e.y : 150, e.z], fan = [src]; for (let i = 0; i <= N; i++) { const q = e.a - e.half + 2 * e.half * i / N; fan.push([e.x + Math.sin(q) * R, 3, e.z + Math.cos(q) * R]); }
-    poly3(c, fan, rgba(col, a * .32), null);
-    for (let b = 0; b < 4; b++) poly3(c, wedge(R * b / 4, R * (b + 1) / 4), rgba(col, a * (1.25 - b * .2)), null);
-    const r = ((G.time * .6 + (e.x * .001)) % 1) * R; poly3(c, wedge(Math.max(30, r - 120), Math.max(60, r)), rgba(col, Math.min(.6, a * 2.2)), null);
-    poly3(c, wedge(0, R), null, 'rgba(5,8,12,.45)', 6); poly3(c, wedge(0, R), null, rgba(col, .95), 3);
+    const near = G.sn && G.sn.sea ? 640 : 60;      // in the boat, keep the light off the boat itself
+    const src = [e.x, e.k === 'cam' || e.k === 'boat' ? e.y : 150, e.z];
+    if (e.k === 'boat' || e.k === 'cam') {
+      // a searchlight: a solid shaft of light from the lamp, widening to where it meets the ground or the water
+      const rr = R * Math.tan(e.half), dx = Math.sin(e.a), dz = Math.cos(e.a), cx = e.x + dx * R, cz = e.z + dz * R, cy = rr * .55;
+      for (const [k, al] of [[1, .22], [.55, .3]]) { const S = [src]; for (let i = 0; i <= 20; i++) { const th = i / 20 * TAU; S.push([cx + dz * Math.cos(th) * rr * k, cy + Math.sin(th) * rr * k * .55, cz - dx * Math.cos(th) * rr * k]); } poly3(c, S, rgba(col, a * al * 1.6), null, null, near); }
+    } else { const fan = [src]; for (let i = 0; i <= N; i++) { const q = e.a - e.half + 2 * e.half * i / N; fan.push([e.x + Math.sin(q) * R, 3, e.z + Math.cos(q) * R]); } poly3(c, fan, rgba(col, a * .32), null, null, near); }
+    for (let b = 0; b < 4; b++) poly3(c, wedge(R * b / 4, R * (b + 1) / 4), rgba(col, a * (1.25 - b * .2)), null, null, near);
+    const r = ((G.time * .6 + (e.x * .001)) % 1) * R; poly3(c, wedge(Math.max(30, r - 120), Math.max(60, r)), rgba(col, Math.min(.6, a * 2.2)), null, null, near);
+    poly3(c, wedge(0, R), null, 'rgba(5,8,12,.45)', 6, near); poly3(c, wedge(0, R), null, rgba(col, .95), 3, near);
   }
-  const lightCol = e => e.k === 'cam' ? '#bfe6ff' : '#ffe2a0';
+  const lightCol = e => e.k === 'cam' ? '#bfe6ff' : e.k === 'boat' ? '#fff1d0' : '#ffe2a0';
   function hideHint() {
     const ps = G.players.filter(p => !p.gone && !p.cal), m = ps.some(p => p.src !== 'gun'), g = ps.some(p => p.src === 'gun');
     return m && g ? 'PHONE: aim off the screen or hold HIDE  ·  MOUSE: right-click or SPACE' : m ? 'MOUSE: right-click or SPACE' : 'Aim off the screen, or hold HIDE';
@@ -220,7 +228,7 @@
       const seeing = e.in && exposed, col = seeing ? C.danger : e.sus > .05 ? '#ffa040' : lightCol(e);
       lightCone(c, e, col, seeing ? .3 + .08 * Math.sin(G.time * 18) : e.sus > .05 ? .26 : .2);
     }
-    for (const e of sn.eyes) { const q = Cam.project(e.x, e.k === 'cam' ? e.y + 70 : 228, e.z); if (q[2] > 0) eyeMeter(c, q[0], q[1] - 40, e.sus, clamp(1150 / q[2], .95, 1.35)); }
+    for (const e of sn.eyes) { const q = Cam.project(e.k === 'boat' ? e.x - 40 : e.x, e.k === 'cam' ? e.y + 70 : e.k === 'boat' ? 256 : 228, e.z); if (q[2] > 0) eyeMeter(c, q[0], q[1] - 40, e.sus, clamp(1150 / q[2], .95, 1.35)); }
     if (G.phase !== 'play' && !train) return;
     // the team's own state, at the bottom of the screen where the light reaches them
     const danger = sn.seen && exposed, soon = sn.soon && exposed && !danger;
@@ -228,13 +236,20 @@
       const col = danger ? '255,60,40' : soon ? '255,170,60' : '120,220,200', a = danger ? .5 + .15 * Math.sin(G.time * 16) : .32;
       c.fillStyle = lin(c, 0, VH - 330, 0, VH, [0, 'rgba(' + col + ',0)', 1, 'rgba(' + col + ',' + a + ')']); c.fillRect(0, VH - 330, VW, 330);
     }
-    if (danger) { const a = .6 + .4 * Math.sin(G.time * 16); c.save(); c.globalAlpha = a; atxt(c, 'HIDE!', VW / 2, 360, 104, '#fff6d8', { col2: C.danger }); c.restore(); }
+    if (danger) { const a = .6 + .4 * Math.sin(G.time * 16); c.save(); c.globalAlpha = a; atxt(c, sn.sea ? 'GET DOWN!' : 'HIDE!', VW / 2, 360, 104, '#fff6d8', { col2: C.danger }); c.restore(); }
     drawRadar(c, sn, train, ps, exposed, danger);
     if (G.banner && !train) return;
     // one status line: what to do now
     const y = train ? 214 : 100, x = VW / 2;
     let label, tc;
-    if (danger) [label, tc] = ['SEEN!  RAISE YOUR BUSH', C.danger];
+    if (sn.sea) {
+      if (danger) [label, tc] = ['SEEN!  GET DOWN', C.danger];
+      else if (soon) [label, tc] = ['LIGHT COMING:  GET DOWN', C.amber];
+      else if (sn.inLight && !exposed) [label, tc] = ['IN THE LIGHT:  STAY DOWN', C.signal];
+      else if (sn.walk) [label, tc] = ['PADDLING IN', C.ok];
+      else if (sn.waitOn.length) [label, tc] = [sn.waitOn.map(p => (p.slot + 1) + 'P').join(' ') + ' DOWN:  ALL PADDLE TO MOVE', C.hud];
+      else [label, tc] = [ps.length ? 'DOWN:  LOWER YOUR SHIELD TO PADDLE' : 'WAITING', C.hud];
+    } else if (danger) [label, tc] = ['SEEN!  RAISE YOUR BUSH', C.danger];
     else if (soon) [label, tc] = ['LIGHT COMING:  HIDE', C.amber];
     else if (sn.inLight && !exposed) [label, tc] = ['IN THE LIGHT:  STAY HIDDEN', C.signal];
     else if (train) [label, tc] = ['WATCH THE LIGHT', C.hud];
@@ -244,7 +259,7 @@
     glass(c, x - 360, y, 720, 86, tc, .84);
     eyeMeter(c, x - 304, y + 43, danger ? 1 : soon ? .5 : 0, .8);
     atxt(c, label, x - 250, y + 46, 30, '#fff6d8', { al: 'left', col2: tc, ow: 4, sh: 0 });
-    txt(c, 'Raise your bush:  ' + hideHint(), x - 248, y + 74, '600 17px ' + UIF, C.dim);
+    txt(c, (sn.sea ? 'Get down:  ' : 'Raise your bush:  ') + hideHint(), x - 248, y + 74, '600 17px ' + UIF, C.dim);
   }
   // a small overhead map: the team at the bottom, the way ahead going up, every light and its eye meter
   function drawRadar(c, sn, train, ps, exposed, danger) {
@@ -255,7 +270,7 @@
     c.strokeStyle = 'rgba(255,255,255,.06)'; c.lineWidth = 1; for (let gz = Math.ceil((cz - 600) / 500) * 500; gz < cz + 2600; gz += 500) { const q = P(cx, gz); c.beginPath(); c.moveTo(x0, q[1]); c.lineTo(x0 + w, q[1]); c.stroke(); }
     if (!train && sn.end) {
       const a = P(cx, cz), b = P(cx, sn.end); c.setLineDash([8, 7]); c.lineWidth = 3; c.strokeStyle = 'rgba(95,224,138,.7)'; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]);
-      c.fillStyle = C.ok; c.fillRect(b[0] - 26, b[1] - 3, 52, 6); txt(c, 'GOAL', b[0] + 32, b[1] + 6, '700 14px ' + UIF, C.ok);
+      c.fillStyle = C.ok; c.fillRect(b[0] - 26, b[1] - 3, 52, 6); txt(c, sn.sea ? 'BEACH' : 'GOAL', b[0] + 32, b[1] + 6, '700 14px ' + UIF, C.ok);
     }
     for (const e of sn.eyes) {
       const seeing = e.in && exposed, col = seeing ? C.danger : e.sus > .05 ? '#ffa040' : lightCol(e), Q = [P(e.x, e.z)];
@@ -268,6 +283,42 @@
     c.fillStyle = tc; c.beginPath(); c.moveTo(ox, oy - 14); c.lineTo(ox + 11, oy + 10); c.lineTo(ox - 11, oy + 10); c.closePath(); c.fill(); c.lineWidth = 2; c.strokeStyle = '#0a0f15'; c.stroke();
     c.restore();
     txt(c, danger ? 'IN THEIR LIGHT' : !exposed && ps.length ? 'HIDDEN' : 'YOU', ox, y0 + h - 12, '700 15px ' + UIF, tc, 'center');
+  }
+  // the canopy: rings to steer through on the way down, the smoke on the landing zone, a steering bar with everyone's aim
+  function drawChute(c) {
+    const cu = G.cut; if (!cu || cu.play !== 'chute' || G.phase !== 'play') return;
+    const lz = cu.lz, Y = -7996, circ = (cx, cy, cz, r, n, flat) => { const P = []; for (let i = 0; i < n; i++) { const a = i / n * TAU; P.push(flat ? [cx + Math.cos(a) * r, cy, cz + Math.sin(a) * r] : [cx + Math.cos(a) * r, cy + Math.sin(a) * r, cz]); } return P; };
+    poly3(c, circ(lz.x, Y, lz.z, 560, 30, 1), 'rgba(120,150,70,.6)', null);
+    poly3(c, circ(lz.x, Y, lz.z, 270, 26, 1), 'rgba(255,130,40,.38)', 'rgba(255,160,70,.95)', 5);
+    for (let i = 0; i < 16; i++) {
+      const k = (G.time * .16 + i / 16) % 1, q = Cam.project(lz.x + Math.sin(i * 1.7 + G.time * .3) * 70 + k * 420, Y + 40 + k * 2600, lz.z); if (q[2] <= 0) continue;
+      const r = (70 + k * 300) * F3 / q[2]; c.fillStyle = 'rgba(255,' + ((140 + k * 70) | 0) + ',90,' + (.4 * (1 - k)) + ')'; c.beginPath(); c.arc(q[0], q[1], r, 0, TAU); c.fill();
+    }
+    const lq = Cam.project(lz.x, Y + 200, lz.z); if (lq[2] > 0) { atxt(c, 'LZ', lq[0], lq[1] - 30, 34, '#fff6d8', { col2: C.amber, ow: 4, sh: 0 }); }
+    const next = cu.gates.find(g => !g.st);
+    const ahead = cu.gates.filter(g => !g.st).slice(0, 2);
+    for (const g of cu.gates) {
+      if (g.st ? g.t > .7 : !ahead.includes(g)) continue;
+      const q = Cam.project(g.x, g.y, g.z); if (q[2] <= 30) continue;
+      const lw = clamp(36 * F3 / q[2], 3, 22), col = g.st === 1 ? C.ok : g.st === -1 ? C.danger : g === next ? C.gold : '#e8e2d0', a = g.st ? 1 - g.t / .7 : g === next ? 1 : .5;
+      c.save(); c.globalAlpha = a;
+      if (g === next) poly3(c, circ(g.x, g.y, g.z, 230, 28), 'rgba(242,193,78,' + (.1 + .06 * Math.sin(G.time * 6)) + ')', null);
+      poly3(c, circ(g.x, g.y, g.z, 230, 28), null, 'rgba(5,8,12,.6)', lw + 5); poly3(c, circ(g.x, g.y, g.z, 230, 28), null, col, lw);
+      c.restore();
+      if (g === next) { const t = Cam.project(g.x, g.y + 300, g.z); if (t[2] > 0) txt(c, 'RING ' + (cu.gates.indexOf(g) + 1), t[0], t[1], '700 ' + Math.round(clamp(22 * F3 / q[2] * 3, 16, 30)) + 'px ' + UIF, C.gold, 'center'); }
+    }
+    // where to go if the next ring (or the smoke) is off the screen
+    const tgt = next ? Cam.project(next.x, next.y, next.z) : Cam.project(lz.x, Y, lz.z);
+    if (tgt[2] > 0 && (tgt[0] < 60 || tgt[0] > VW - 60)) { const s = tgt[0] < 60 ? -1 : 1, x = s < 0 ? 70 : VW - 70; c.save(); c.translate(x, VH / 2); c.scale(s, 1); c.fillStyle = C.gold; c.beginPath(); c.moveTo(34, 0); c.lineTo(-10, -34); c.lineTo(-10, 34); c.closePath(); c.fill(); c.restore(); }
+    // the steering bar: everyone's aim, and where the team is heading
+    const bw = 660, bx = VW / 2 - bw / 2, by = VH - PANEL_H - 74;
+    glass(c, bx - 26, by - 40, bw + 52, 86, C.gold, .82);
+    txt(c, 'STEER: EVERYONE AIMS TOGETHER', bx, by - 14, '700 16px ' + UIF, C.gold);
+    const alt = Math.max(0, Math.round((G.cam.y + 8000) / 6400 * 1200 / 10) * 10); txt(c, 'RINGS ' + cu.rings + '/' + cu.gates.length + '   ·   ALTITUDE ' + alt.toLocaleString('en-US') + ' FT', bx + bw, by - 14, '700 16px ' + UIF, C.paper, 'right');
+    plate(c, bx, by, bw, 18, 6); c.fillStyle = 'rgba(255,255,255,.1)'; c.fill();
+    c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(VW / 2 - 1.5, by - 4, 3, 26);
+    for (const p of G.players.filter(p => !p.gone && !p.cal)) { const x = bx + clamp(p.x, 0, 1) * bw; c.fillStyle = PCOL[p.slot]; c.fillRect(x - 3, by + 2, 6, 14); }
+    const sx = bx + (cu.steer / 2.4 * 2 + 1) / 2 * bw; c.fillStyle = '#fff6d8'; c.beginPath(); c.moveTo(sx, by - 4); c.lineTo(sx + 12, by - 18); c.lineTo(sx - 12, by - 18); c.closePath(); c.fill();
   }
   // training: one card at the top with the drill, a tick per player where it helps, and a GOOD! between drills
   function drawTrain(c) {
@@ -363,7 +414,10 @@
   }
   function draw2D(c) {
     if (G.phase === 'vote') drawVote(c);
-    drawTrain(c); drawSneak(c); drawTorch(c); drawChase(c); drawHostages(c); drawBT(c);
+    const P = G.cut && G.cut.patrol;     // the patrol boat's lamp, so the boat can be found in the dark
+    if (P && P.alive && (G.cut.play || G.phase === 'insert')) { const q = Cam.project(P.x + Math.sin(P.yaw) * 120, 130, P.z + Math.cos(P.yaw) * 120); if (q[2] > 0) { const r = clamp(90 * F3 / q[2], 18, 70); c.fillStyle = rad(c, q[0], q[1], 1, r, [0, 'rgba(255,250,230,.95)', .25, 'rgba(255,240,200,.5)', 1, 'rgba(255,230,180,0)']); c.fillRect(q[0] - r, q[1] - r, 2 * r, 2 * r); } }
+    if (G.cut && G.cut.play === 'drift' && G.cut.duck > .05) { const k = G.cut.duck; c.fillStyle = rad(c, VW / 2, VH * .55, VH * .3, VW * .62, [0, 'rgba(2,6,14,0)', 1, 'rgba(2,6,14,' + (.6 * k) + ')']); c.fillRect(0, 0, VW, VH); }      // down in the boat
+    drawTrain(c); drawChute(c); drawSneak(c); drawTorch(c); drawChase(c); drawHostages(c); drawBT(c);
     if (isCut() && G.phase !== 'brief') letterbox(c);
     const cu = G.cut;
     if (cu && G.phase === 'insert' && cu.kind === 'sea' && cu.spd > .05) { c.fillStyle = 'rgba(255,255,255,' + (.5 * cu.spd) + ')'; for (let i = 0; i < 30; i++) { const s = (i * 97 + G.time * 900) % 500; disc(c, (i % 2 ? VW - 60 - s * .9 : 60 + s * .9), VH - 74 - s * .5 + Math.sin(i + G.time * 9) * 20, 6 + (i % 4) * 3, 'rgba(240,250,255,' + (.6 * cu.spd * (1 - s / 500)) + ')'); } }

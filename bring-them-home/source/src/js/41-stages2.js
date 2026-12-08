@@ -46,6 +46,8 @@ STAGE_DEFS.push(
     { name: 'THE GETAWAY', cam: [0, 0], camY: 250, pitch: -.03, mode: 'chase', pool: 1600, budget: 999,
       objectives: [['protect', 'Keep the hostages alive'], ['cars', 'Stop the chase cars'], ['rockets', 'Shoot down the RPGs'], ['boss', 'Take down the hostile leader']] },
   ] },
-  { name: 'INSERTION', theme: 'c130', areas: [{ cam: [0, -1250], mode: 'cut' }] },
-  { name: 'THE COAST', theme: 'coast', areas: [{ cam: [300, -6000], mode: 'cut' }] },
+  { name: 'BY AIR', label: 'DEPLOYMENT', theme: 'c130', areas: [{ cam: [0, -1250], mode: 'chute', pool: 400, budget: 999,
+    objectives: [['rings', 'Steer through the rings'], ['lz', 'Land on the orange smoke']] }] },
+  { name: 'BY SEA', label: 'DEPLOYMENT', theme: 'coast', areas: [{ cam: [300, -6000], mode: 'drift', pool: 400, budget: 999,
+    objectives: [['sneak', 'Reach the beach unseen'], ['eyes', 'Get down when a light comes']] }] },
 );

@@ -18,6 +18,13 @@ const fs = require('fs');
   await host.bringToFront();
   const ui = () => pad.evaluate(() => ({ fire: document.getElementById('fireTxt').textContent, sub: document.getElementById('fireSub').textContent, cover: document.getElementById('coverTxt').textContent, msg: document.getElementById('aimMsg').textContent }));
   const until = (fn, arg) => pad.waitForFunction(fn, arg, { timeout: 15000 }).catch(() => { });
+  // 0. the canopy: the phone steers
+  await host.evaluate(() => { G.route = 'air'; Modes.startInsert(); for (let i = 0; i < 30 * 10; i++) update(1 / 30); });
+  await until(() => document.getElementById('fireTxt').textContent === 'STEER');
+  { const u0 = await ui(); check('the canopy: the phone says STEER', u0.fire === 'STEER' && u0.msg.startsWith('STEER THE CANOPY'), u0); }
+  { const before = await host.evaluate(() => G.players.reduce((s, p) => s + p.shots, 0)); await pad.locator('#bFire').dispatchEvent('pointerdown'); await pad.locator('#bFire').dispatchEvent('pointerup'); await host.waitForTimeout(500);
+    const after = await host.evaluate(() => G.players.reduce((s, p) => s + p.shots, 0)); check('the canopy: pulling the trigger fires nothing', after === before, [before, after]); }
+  await host.evaluate(() => { G.cut = null; });
   // 1. sneaking
   await host.evaluate(() => { startStage(2); G.area = 0; const A = areaNow(); setCam(A.cx, A.cz); beginArea(); });
   await until(() => document.getElementById('fireTxt').textContent === 'HOLD FIRE');

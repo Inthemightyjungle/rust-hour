@@ -61,7 +61,7 @@ function areaWeights(A) {
 
 // ---------- the mission flow ----------
 function toLobby() {
-  G.ch = null; G.cut = null; G.vote = null; G.noFar = false; G.driver = null; G.lightOv = null; G.bossBar = null; Sfx.motor(0); Sfx.wind(0);
+  G.ch = null; G.cut = null; G.vote = null; G.noFar = false; G.driver = null; G.lightOv = null; G.bossBar = null; G.skyMul = null; G.sn = null; G.tr = null; Sfx.motor(0); Sfx.wind(0);
   loadStage(0); G.area = 0; setCam(0, 0); clearField(); G.bus = null; G.endBanner = 0; G.pickT = 4; G.banner = null; G.results = null; G.dummyT = .6; G.mission = 0; G.fade = 0;
   for (const pl of G.players) resetStats(pl);
   spawnFriends(G.st.areas[0]);
@@ -76,7 +76,7 @@ function startGame() { resetRun(); clearField(); G.banner = null; Modes.startTra
 function startStage(i) {
   loadStage(i); G.area = 0; const A = G.st.areas[0]; setCam(A.cx, A.cz); clearField(); G.results = null; G.banner = null; G.fade = 0;
   for (const pl of G.players) { pl.lives = 3; pl.downT = 0; pl.inv = 0; pl.combo = 0; }
-  G.noFar = false; G.ch = null; G.cut = null; G.bossBar = null; G.lightOv = null; G.driver = null;
+  G.noFar = false; G.ch = null; G.cut = null; G.bossBar = null; G.lightOv = null; G.driver = null; G.skyMul = null;
   G.bus = A.bus ? { x: A.bus[0], z: A.bus[1], tx: A.bus[0], tz: A.bus[1], hits: 0, leave: 0 } : null;
   setPhase('intro'); Sfx.go(); Sfx.music('calm'); Sfx.amb(G.st.theme === 'kampung' ? 'night' : G.st.theme === 'road' || G.st.theme === 'chase' ? 'road' : 'jungle');
 }
@@ -511,7 +511,7 @@ function updateBoss(dt) {
 function update(dt) {
   const rdt = dt; Modes.timeScale(rdt); dt *= G.ts;          // bullet time slows the world, not the players' hands
   G.time += dt; G.phaseT += rdt;
-  if (!['lobby', 'train', 'brief', 'debrief', 'vote', 'insert', 'board', 'beach', 'lvlclr'].includes(G.phase)) G.mission += rdt;
+  if (!['lobby', 'train', 'brief', 'debrief', 'vote', 'insert', 'board', 'beach', 'lvlclr'].includes(G.phase) && !(G.cut && G.cut.play)) G.mission += rdt;
   const sorted = G.players.slice().sort((a, b) => a.slot - b.slot); sorted.forEach((p, i) => p.pi = i);
   for (const pl of G.players) {
     const k = 1 - Math.exp(-rdt / (pl.src === 'gun' ? (pl.relay ? .07 : STANDALONE ? .022 : .045) : .004));

@@ -28,7 +28,7 @@ function draw3D(w, h) {
     for (const b of g.back) {
       if (b.pf && G.noFar) continue;
       const scroll = b.pf ? clamp(450 + G.cam.x / 2700 * 1750 * b.pf + G.cam.yaw * F3, 0, b.w - VW) : 0;
-      GL.draw(Models.quad, b.tex, { m: new Float32Array([b.w / (VW / 2), 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, -scroll / (VW / 2) - 1, 1 - (top + VH) / (VH / 2), 0, 1]) });
+      GL.draw(Models.quad, b.tex, { m: new Float32Array([b.w / (VW / 2), 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, -scroll / (VW / 2) - 1, 1 - (top + VH) / (VH / 2), 0, 1]), mul: G.skyMul || undefined });
     }
     GL.setVP(Cam.vp);
   }
@@ -106,6 +106,7 @@ function draw3D(w, h) {
     const r = Cam.r, u = Cam.u, f = Cam.f, cp = Cam.p, C2W = new Float32Array([r[0], r[1], r[2], 0, u[0], u[1], u[2], 0, f[0], f[1], f[2], 0, cp[0], cp[1], cp[2], 1]);
     const bush = G.sn && !G.sn.alarm;      // sneaking: the shield is a grass bush
     for (const pl of held) {
+      if (bush && G.sn.sea) continue;       // in the boat, getting down is the camera dropping below the side, no shield
       const M = M4.mul(C2W, shieldPose(pl).m), k = pl.shKick;
       if (bush) { GL.pass('opaque'); GL.draw(Models.bush, A, { m: M, cut: .5 }); continue; }
       GL.pass('opaque'); GL.draw(Models.shFrame, A, { m: M, tint: k > 0 ? [1, 1, 1, k * .3] : null }); GL.draw(Models.shStripe, A, { m: M, mul: PC3[pl.slot] });
@@ -238,6 +239,8 @@ function objLines() {
     else if (k === 'nades') { st = o.nades[1] && o.nades[0] >= o.nades[1] ? 1 : 0; extra = o.nades[1] ? ' ' + o.nades[0] + '/' + o.nades[1] : ''; }
     else if (k === 'hostages' || k === 'protect') { st = G.rescued < (o.r0 === undefined ? 8 : o.r0) ? -1 : o.clear ? 1 : 0; extra = ' ' + G.rescued + '/8'; }
     else if (k === 'sneak' || k === 'eyes') st = o.sneak || 0;
+    else if (k === 'rings') { st = o.rings && o.rings[0] >= o.rings[1] ? 1 : 0; extra = o.rings ? ' ' + o.rings[0] + '/' + o.rings[1] : ''; }
+    else if (k === 'lz') st = o.lz || 0;
     else if (k === 'cut') { st = o.cut && o.cut[0] >= o.cut[1] ? 1 : 0; extra = o.cut ? ' ' + o.cut[0] + '/' + o.cut[1] : ''; }
     else if (k === 'escape') { st = o.clear ? 1 : 0; extra = o.esc ? '  · wave ' + Math.max(1, Math.min(o.esc[0] + 1, o.esc[1])) + ' of ' + o.esc[1] : ''; }
     else if (k === 'cars') { st = G.ch && G.ch.stage !== 'cars' ? 1 : 0; extra = G.ch ? ' · ' + G.ch.killed + ' down' : ''; }

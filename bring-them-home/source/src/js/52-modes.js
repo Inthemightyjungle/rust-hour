@@ -98,26 +98,140 @@ const Modes = (() => {
       if (g < .8) m.vy -= 1800 * dt; else { m.chute = Math.min(1, (g - .8) * 3); m.vy += (-700 - m.vy) * Math.min(1, dt * 4); m.vz += (500 - m.vz) * Math.min(1, dt * 2); }
       m.y += m.vy * dt; m.z += m.vz * dt; m.x += (m.side - m.x) * Math.min(1, dt * .8);
     }
-    if (t > 12.4) G.fade = clamp((t - 12.4) / .8, 0, 1);
-    if (t > 13.3) startBrief();
+    if (t > 9.6) deployPlay();       // the canopy is open: the players take over the steering
   }
   const sandY = z => z < 0 ? 0 : z < 1200 ? 4 + z * .02 : 28;
+  // by sea: a fast run in at night, then the engine is cut and the team paddles in under the searchlights (the 'drift'
+  // mode, below); this cutscene picks up again for the landing once the boat reaches the surf
   function updateSea(cu, t, dt) {
-    const k = clamp(t / 5.4, 0, 1), e = 1 - Math.pow(1 - k, 2.4), spd = 1 - k, b = cu.boat;
+    const b = cu.boat;
+    if (!cu.landing) {
+      const k = clamp(t / 2.8, 0, 1), e = 1 - Math.pow(1 - k, 2); b.z = lerp(-7600, -5300, e); b.x = 260 + Math.sin(t * .6) * 40;
+      cu.bob = Math.sin(t * 6.5) * 7 * (1.2 - k * .6) + Math.sin(t * 2.1) * 5; cu.pitch = -.06 * (1 - k) + Math.sin(t * 5) * .02; cu.spd = 1 - k * .7;
+      G.cam.x = b.x; G.cam.y = 178 + cu.bob; G.cam.z = b.z - 60; G.cam.pitch = -.02 + cu.pitch * .6; G.cam.yaw = Math.sin(t * .5) * .03;
+      for (const m of cu.team) { m.x = b.x + m.bx; m.z = b.z + m.bz; m.y = -48 + cu.bob; m.run = 0; }
+      G.lightOv = LIGHT.predawn; G.skyMul = SKY_DARK;
+      if (t >= 2.8) { Sfx.motor(0); deployPlay(); }
+      return;
+    }
+    const k = clamp(t / 5.4, 0, 1), e = 1 - Math.pow(1 - k, 2.4), spd = 1 - k;
     b.z = lerp(-6400, -170, e); b.x = 260 + Math.sin(t * .6) * 50 * spd;
     cu.bob = t < 5.6 ? Math.sin(t * 6.5) * 7 * (.4 + spd) + Math.sin(t * 2.1) * 5 * spd : 0; cu.pitch = -.06 * spd + Math.sin(t * 5) * .02 * spd; cu.spd = spd;
     let x = b.x, y = 178 + cu.bob, z = b.z - 60, pitch = -.02 + cu.pitch * .6, yaw = Math.sin(t * .5) * .03;
     if (t > 6.1) { const r = clamp((t - 6.1) / 4.2, 0, 1), rr = r * r * (3 - 2 * r); z = lerp(b.z - 60, 1500, rr); x = lerp(b.x, 300, rr); y = 175 + sandY(z) + (r < 1 ? Math.abs(Math.sin(t * 9.5)) * 7 : 0); pitch = -.03; yaw = Math.sin(t * 1.1) * .03; }
     else if (t > 5.4) y = lerp(178, 186, ease(clamp((t - 5.4) / .7, 0, 1)));
     G.cam.x = x; G.cam.y = y; G.cam.z = z; G.cam.pitch = pitch; G.cam.yaw = yaw;
+    const dawn = clamp((t - 5.3) / 3.5, 0, 1); G.lightOv = mixLight(LIGHT.predawn, LIGHT.coast, dawn); G.skyMul = SKY_DARK.map(v => lerp(v, 1, dawn));     // first light as they land
     for (const m of cu.team) {
       if (t < m.go) { m.x = b.x + m.bx; m.z = b.z + m.bz; m.y = -48 + cu.bob; m.run = 0; continue; }
       m.run = 1; m.z += 560 * dt; m.x += (m.bx * 5 + 300 - m.x) * dt * .5; m.y = sandY(m.z);
     }
-    if (!cu.s1 && t > 5.2) { cu.s1 = 1; Sfx.motor(.15, 40); Sfx.thump(); G.shake = .4; say('GO! GO! INTO THE TREES!', 2.4); cu.cap = ['BEACH LANDING', 'INTO THE TREELINE  ·  RALLY 300 M INLAND']; }
-    if (!cu.s2 && t > 6) { cu.s2 = 1; Sfx.motor(0); }
+    if (!cu.s1 && t > 5.2) { cu.s1 = 1; Sfx.thump(); G.shake = .4; say('GO! GO! INTO THE TREES!', 2.4); cu.cap = ['BEACH LANDING', 'INTO THE TREELINE  ·  RALLY 300 M INLAND']; }
     if (t > 10.3) G.fade = clamp((t - 10.3) / .8, 0, 1);
-    if (t > 11.2) startBrief();
+    if (t > 11.2) { G.skyMul = null; startBrief(); }
+  }
+  const SKY_DARK = [.22, .3, .5];
+
+  // ---------- 2b. the playable deployment: steer the canopy (air) or paddle in under the searchlights (sea) ----------
+  // Both run as the 'play' phase of stage 5 or 6 with G.cut still set, so the team, the boat and the chutes keep drawing.
+  function deployPlay() { const c0 = Object.assign({}, G.cam); G.cut.play = G.route === 'sea' ? 'drift' : 'chute'; beginArea(); Object.assign(G.cam, c0); }
+  const GATE_X = [-520, 380, -240, 620, -460, 120];
+  function beginChute(A) {
+    const cu = G.cut, y0 = G.cam.y, z0 = G.cam.z, x0 = G.cam.x;
+    Object.assign(cu, { pt: 0, vx: 0, x0, y0, z0, cap: null, steer: 0, gates: GATE_X.map((ox, i) => { const tau = 3 + i * 2.7; return { x: x0 + ox + (i ? GATE_X[i - 1] * .2 : 0), y: y0 - CH_VY * tau, z: z0 + CH_VZ * tau, st: 0, t: 0 }; }) });
+    cu.lz = { x: x0 + 280, z: z0 + CH_VZ * (CH_T + 1.4) }; cu.rings = 0;
+    // the rest of the team jumped first: they hang lower and further on, out to both sides, clear of the rings
+    cu.team.forEach((m, i) => { const s = i % 2 ? 1 : -1; m.fx = s * (720 + (i % 3) * 260); m.fy = 950 + (i % 3) * 260; m.fz = 1700 + i * 280; m.chute = 1; });
+    G.obj.rings = [0, cu.gates.length]; G.obj.lz = 0;
+    banner('STEER THE CANOPY', 'Everyone aims together. Through the rings, onto the smoke.', C.gold, 2.4, true);
+    say('FOLLOW THE RINGS DOWN TO THE SMOKE!', 2.6); Sfx.music('calm'); Sfx.wind(.35, 420);
+  }
+  const CH_VY = 290, CH_VZ = 420, CH_T = 20;
+  function playChute(A, dt) {
+    const cu = G.cut; cu.pt += dt;
+    // the steer is everyone's aim, averaged: left of centre turns left
+    const ps = ready(); let avg = .5; if (ps.length) avg = ps.reduce((s, p) => s + p.x, 0) / ps.length;
+    else { const g = cu.gates.find(q => !q.st); if (g) avg = clamp(.5 + (g.x - G.cam.x) / 1400, 0, 1); }
+    cu.steer = clamp((avg - .5) * 2.4, -1, 1); cu.vx += (cu.steer * 560 - cu.vx) * Math.min(1, dt * 2.6);
+    const end = cu.pt >= CH_T;
+    G.cam.x += cu.vx * dt; G.cam.y = cu.y0 - CH_VY * Math.min(cu.pt, CH_T); G.cam.z = cu.z0 + CH_VZ * Math.min(cu.pt, CH_T);
+    G.cam.yaw = cu.vx / 560 * .16 + Math.sin(cu.pt * .8) * .015; G.cam.pitch = -lerp(.5, .78, ease(clamp((cu.pt - CH_T + 5) / 5, 0, 1)));
+    for (const g of cu.gates) {
+      if (g.st) { g.t += dt; continue; }
+      if (G.cam.z >= g.z) {
+        const hit = Math.abs(G.cam.x - g.x) < 270; g.st = hit ? 1 : -1; g.t = 0;
+        const q = Cam.project(g.x, g.y + 300, g.z + 400);
+        if (hit) { cu.rings++; G.obj.rings[0]++; const a = live(), pts = Math.round(A.pool * .1); for (const p of a) award(p, pts / Math.max(1, a.length), null, null, null); pop('RING +' + pts, VW / 2, 300, C.ok, 34); Sfx.ding(); }
+        else { pop('MISSED', VW / 2, 300, C.danger, 30); Sfx.empty(); }
+      }
+    }
+    for (const m of cu.team) { const k = Math.min(1, dt * 1.2); m.x += (G.cam.x + m.fx - m.x) * k; m.y += (G.cam.y - m.fy - 560 - m.y) * k; m.z += (G.cam.z + m.fz - m.z) * k; }
+    if (end && !cu.landed) {
+      cu.landed = 1; const d = Math.abs(G.cam.x - cu.lz.x), a = live();
+      const [t, sub, col, pts] = d < 200 ? ['PERFECT LANDING', 'Right on the smoke.', C.ok, A.pool * .4] : d < 480 ? ['GOOD LANDING', 'Close to the smoke.', C.ok, A.pool * .2] : ['OFF TARGET', 'A long walk to the rally point.', C.amber, 0];
+      G.obj.lz = pts ? 1 : -1; if (pts) for (const p of a) award(p, pts / Math.max(1, a.length), null, null, null);
+      banner(t, sub + (pts ? '  +' + Math.round(pts) : ''), col, 2, true); pts ? Sfx.good() : Sfx.empty(); Sfx.wind(.15, 300);
+    }
+    if (cu.landed) { cu.lt = (cu.lt || 0) + dt; G.fade = clamp((cu.lt - 1.2) / .8, 0, 1); if (cu.lt > 2.1) { G.cut = null; startBrief(); } }
+  }
+  // by sea: the boat moves only while everyone paddles (shields down); raise the shield to get down when a light comes
+  function beginDrift(A) {
+    const cu = G.cut, b = cu.boat; cu.cap = null; cu.dv = 0; cu.end = -190;
+    cu.patrol = { x: -2500, z: -2300, yaw: Math.PI / 2, alive: 1 };
+    G.sn = { sea: 1, eyes: [
+      mkEye({ k: 'boat', x: -2500, y: 150, z: -2300, vx: 150, xmin: -2600, xmax: 2600, a: Math.PI, sw: .85, sp: .5, ph: .4, half: .2, range: 2300 }),
+      mkEye({ k: 'guard', x: -620, z: 560, seq: [2.45, 3.3], hold: 2.4, turn: 1.4, ph: 1.2, half: .2, range: 2600 }),
+    ], alarm: 0, walk: 0, end: cu.end + 60, step: 0, seen: 0, soon: 0, waitOn: [], rate: .85 };
+    G.obj.sneak = 0; G.obj.list = A.objectives;
+    banner('PADDLE IN', 'Shields down: paddle.  Shield up: get down.', C.ok, 2.4, true);
+    say('ENGINE OFF. PADDLES OUT. GET DOWN WHEN A LIGHT COMES.', 3); Sfx.music('calm'); Sfx.amb('sea');
+  }
+  function playDrift(A, dt) {
+    const cu = G.cut, sn = G.sn, b = cu.boat, ps = ready(), hidden = ps.filter(p => p.cover), pat = cu.patrol;
+    const e0 = sn.eyes.find(e => e.k === 'boat'); if (e0 && !sn.alarm) { pat.x = e0.x; pat.yaw = e0.vx > 0 ? Math.PI / 2 : -Math.PI / 2; }
+    let want = 0;
+    if (sn.alarm) {
+      // the patrol boat comes in to fight; its gunners ride on it; once they are down it burns and the team runs for the beach
+      if (pat.go) { const dx = pat.go[0] - pat.x, dz = pat.go[1] - pat.z, d = Math.hypot(dx, dz), st = 1300 * dt; if (d > st) { pat.x += dx / d * st; pat.z += dz / d * st; pat.yaw = Math.atan2(dx, dz); } else { pat.x = pat.go[0]; pat.z = pat.go[1]; pat.go = null; pat.yaw = Math.atan2(G.cam.x - pat.x, G.cam.z - pat.z); boatCrew(A); } }
+      for (const e of G.enemies) if (e.boat && e.fr) { e.fr.x = pat.x + e.ox; e.fr.z = pat.z + e.oz; e.fr.y = 26; e.fr.yaw = faceYaw(G.cam.x - e.fr.x, G.cam.z - e.fr.z); }
+      if (!pat.go && pat.crew && !G.enemies.some(alive) && !sn.pend.length && !cu.go) {
+        cu.go = 1; if (pat.alive) { pat.alive = 0; boom(pat.x, 60, pat.z, 1.6); wreck(pat.x, 60, pat.z, 2, ['#2a3036', '#5a6064', '#ff8a3a'], 14); }
+        G.obj.clear = 1; banner('PATROL BOAT DOWN', 'Engine on. Go for the beach!', C.ok, 2, true); say('HIT IT! FULL SPEED!', 1.8); Sfx.motor(1, 72);
+      }
+      want = cu.go ? 900 : 0;
+    } else want = ps.length && !hidden.length ? 260 : 0;
+    sn.walk = ps.length > 0 && !hidden.length; sn.waitOn = hidden.length && hidden.length < ps.length ? hidden : [];
+    cu.dv += (want - cu.dv) * Math.min(1, dt * (want > cu.dv ? 1.6 : 1.1)); b.z = Math.min(cu.end, b.z + cu.dv * dt);
+    cu.bob = Math.sin(G.time * 2.3) * 5 + Math.sin(G.time * 3.7) * 3; cu.pitch = Math.sin(G.time * 1.9) * .015;
+    const down = !sn.alarm && ps.length && hidden.length === ps.length;
+    cu.duck = lerp(cu.duck || 0, down ? 1 : 0, Math.min(1, dt * 7));
+    G.cam.x = b.x; G.cam.z = b.z - 60; G.cam.y = 178 + cu.bob - 34 * cu.duck; G.cam.pitch = -.02 + cu.pitch - .03 * cu.duck; G.cam.yaw = Math.sin(G.time * .4) * .02;
+    for (const m of cu.team) { m.x = b.x + m.bx; m.z = b.z + m.bz; m.y = -48 + cu.bob - 10 * cu.duck; m.paddle = sn.walk && cu.dv > 40; }
+    if (!sn.alarm) {
+      const spot = watch(sn, ps, dt);
+      if (sn.seen || sn.soon) for (const p of ps) if (!p.cover) p.warn = .25;
+      if (spot) driftAlarm(A, spot);
+    }
+    if (b.z >= cu.end - 1) {
+      if (!sn.alarm && !sn.done) { sn.done = 1; G.obj.sneak = 1; G.stealth += 100; const a = live(); for (const p of a) award(p, A.pool / Math.max(1, a.length), null, null, null); banner('UNSEEN', '+' + A.pool + '  ·  Nobody saw you come ashore.', C.ok, 2, true); Sfx.good(); }
+      G.sn = null; setPhase('insert'); G.phaseT = 5.3; cu.t = 5.3; cu.landing = 1; cu.play = null; Sfx.motor(0);
+    }
+  }
+  function driftAlarm(A, spot) {
+    const sn = G.sn, cu = G.cut, pat = cu.patrol; sn.alarm = 1; sn.pend = []; G.detects = (G.detects || 0) + 1; G.obj.sneak = -1;
+    penalty(null, Math.round(A.pool * .25), VW / 2, 330, 'SPOTTED!');
+    banner('SPOTTED!', 'The patrol boat is coming. Take out its crew.', C.danger, 2.2, true); Sfx.siren(); Sfx.music('hot'); say('THEY HAVE US! WEAPONS FREE!', 2);
+    // the patrol boat swings in ahead of the team, off to one side, wherever it was
+    const side = pat.x < G.cam.x ? -1 : 1; pat.go = [G.cam.x + side * 560, G.cam.z + 1750];      // well inside the picture
+    const sh = sn.eyes.find(e => e.k === 'guard');
+    if (sh && sh === spot) { const f = foe('n', sh.x, sh.z); f.state = 'in'; f.vis = .5; f.alertT = 4; }
+    G.obj.list = A.objectives.concat([['clear', 'Take out the patrol boat crew']]);
+    for (const p of G.players) p.cover = false;
+  }
+  function boatCrew(A) {
+    const pat = G.cut.patrol, n = 2 + extraFor(nPl()); pat.crew = n; let w = 0;
+    for (let i = 0; i < n; i++) { const ox = (i - (n - 1) / 2) * 90, e = foe('g', pat.x + ox, pat.z, { hides: 0 }); e.boat = 1; e.ox = ox; e.oz = (i % 2) * 40 - 20; e.state = 'in'; e.vis = .3; e.alertT = 4; w += 1; }
+    G.unit = A.pool * .5 / Math.max(1, w);
   }
 
   // ---------- 3. the briefing, on the ground where the jungle level starts ----------
@@ -146,7 +260,7 @@ const Modes = (() => {
   function mkEye(e) { const q = Object.assign({}, e, { xa: e.x, dir: 1, mode: 'look', tm: 0, t: 0, av: 0, sus: 0, in: 0, soon: 0 }); q.a = e.seq ? e.seq[0] : e.walk ? e.lookA : e.a; q.a0 = e.a; eyeStep(q, 0); return q; }
   function eyeStep(e, dt) {
     e.t += dt; const a0 = e.a;
-    if (e.k === 'cam') e.a = e.a0 + e.sw * Math.sin(e.t * e.sp + e.ph);
+    if (e.k === 'cam' || e.k === 'boat') { e.a = e.a0 + e.sw * Math.sin(e.t * e.sp + e.ph); if (e.vx) { e.x += e.vx * dt; if ((e.x > e.xmax && e.vx > 0) || (e.x < e.xmin && e.vx < 0)) e.vx = -e.vx; } }
     else if (e.walk) {
       let tgt;
       if (e.mode === 'walk') {
@@ -638,13 +752,14 @@ const Modes = (() => {
 
   // ---------- what update() and the shooting code call ----------
   return {
-    startVote, startTrain, startInsert, startBrief, startBoard, startRescue, BRIEF, VOTE, TRAIN, skipTrain() { if (G.tr) endTrain(); }, voteRect, eyeCovers, rocketPos, carPos, bendX, CAR, bossP, bossMuzzle, mixLight,
+    startVote, startTrain, GATE_X, startInsert, startBrief, startBoard, startRescue, BRIEF, VOTE, TRAIN, skipTrain() { if (G.tr) endTrain(); }, voteRect, eyeCovers, rocketPos, carPos, bendX, CAR, bossP, bossMuzzle, mixLight,
     // the mode a phone should show
     md() {
       if (G.phase === 'vote') return 'vote';
       if (G.phase === 'train') return G.sn ? 'sneak' : '';
       if (G.phase !== 'play') return '';
       if (G.tor) return 'torch';
+      if (G.cut && G.cut.play === 'chute') return 'chute';
       if (G.sn && !G.sn.alarm) return 'sneak';
       if (G.ch) return G.bt ? 'bt' : 'chase';
       return G.bt ? 'bt' : '';
@@ -655,7 +770,9 @@ const Modes = (() => {
       return false;
     },
     begin(A) {
-      if (A.mode === 'sneak') beginSneak(A);
+      if (A.mode === 'chute') beginChute(A);
+      else if (A.mode === 'drift') beginDrift(A);
+      else if (A.mode === 'sneak') beginSneak(A);
       else if (A.mode === 'torch') beginTorch(A);
       else if (A.mode === 'breach') beginBreach(A);
       else if (A.mode === 'escape') beginEscape(A);
@@ -669,7 +786,9 @@ const Modes = (() => {
       return false;
     },
     play(A, dt, rdt) {
-      if (A.mode === 'sneak' && G.sn) playSneak(A, dt);
+      if (A.mode === 'chute' && G.cut) playChute(A, dt);
+      else if (A.mode === 'drift' && G.cut) playDrift(A, dt);
+      else if (A.mode === 'sneak' && G.sn) playSneak(A, dt);
       else if (A.mode === 'torch' && G.tor) playTorch(A, dt, rdt);
       else if (A.mode === 'breach') playBreach(A);
       else if (A.mode === 'escape' && G.esc) playEscape(A, dt);
@@ -679,7 +798,7 @@ const Modes = (() => {
     after(dt, rdt) {
       for (const e of G.enemies) {
         if (e.alertT) e.alertT = Math.max(0, e.alertT - rdt);
-        if (!e.fr || e.car) continue;
+        if (!e.fr || e.car || e.boat) continue;
         if (e.state === 'run' && e.go) {
           const dx = e.go[0] - e.fr.x, dz = e.go[1] - e.fr.z, d = Math.hypot(dx, dz), st = e.spd * dt;
           if (d <= st) { e.fr.x = e.go[0]; e.fr.z = e.go[1]; e.fr.run = 0; e.go = null; e.state = 'in'; e.vis = .99; face(e); }
@@ -716,6 +835,7 @@ const Modes = (() => {
       if (G.phase === 'vote') { voteShot(pl, sx, sy); return false; }
       if (G.phase !== 'play') return false;
       if (G.tor) return true;
+      if (G.cut && G.cut.play === 'chute') { if (!(pl.hushT > G.time)) { pl.hushT = G.time + 2; const [px, py] = panelCenter(pl); pop('STEERING: AIM LEFT OR RIGHT', px, py - 40, C.gold, 22); } return true; }
       if (G.sn && !G.sn.alarm) { if (!(pl.hushT > G.time)) { pl.hushT = G.time + 1.5; const [px, py] = panelCenter(pl); pop('SNEAKING: HOLD FIRE', px, py - 40, C.amber, 24); } return true; }
       if (G.ch && pl === G.driver && !G.bt) return true;
       return false;

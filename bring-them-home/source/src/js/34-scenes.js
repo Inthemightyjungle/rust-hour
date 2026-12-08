@@ -54,6 +54,8 @@ LIGHT.sky = { sun: V3.norm([-.4, .75, .5]), sunCol: [1, .95, .82], amb: [.42, .5
 LIGHT.coast = { sun: V3.norm([-.45, .75, -.5]), sunCol: [1, .94, .8], amb: [.5, .56, .62], fog: [.72, .84, .93], fogK: .00006 };
 LIGHT.chase = { sun: V3.norm([-.5, .5, .7]), sunCol: [1, .82, .6], amb: [.58, .52, .52], fog: [.86, .72, .6], fogK: .00033 };
 LIGHT.c130 = LIGHT.c130in;
+// the coast before dawn, for the searchlight run in; it brightens to LIGHT.coast as the boat lands
+LIGHT.predawn = { sun: V3.norm([-.45, .75, -.5]), sunCol: [.22, .27, .42], amb: [.14, .18, .3], fog: [.09, .13, .22], fogK: .00009 };
 
 Object.assign(THEMES, {
   c130: {
